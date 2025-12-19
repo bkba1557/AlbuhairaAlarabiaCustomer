@@ -1,8 +1,11 @@
 import 'package:customer/bloc/notification_bloc.dart';
 import 'package:customer/data/models/notification_model.dart';
+import 'package:customer/presentation/screens/notifications/notification_details_screen.dart';
+import 'package:customer/presentation/widgets/notification/notification_item.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-
+import 'package:google_fonts/google_fonts.dart';
+import 'package:pull_to_refresh/pull_to_refresh.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({Key? key}) : super(key: key);
@@ -12,220 +15,574 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
+  final RefreshController _refreshController = RefreshController();
   final ScrollController _scrollController = ScrollController();
-  late NotificationBloc _notificationBloc;
 
   @override
   void initState() {
     super.initState();
-    _notificationBloc = context.read<NotificationBloc>();
-    _notificationBloc.add(LoadNotifications());
+    
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<NotificationBloc>().add(LoadNotifications());
+      context.read<NotificationBloc>().add(LoadNotificationStats());
+    });
 
     _scrollController.addListener(_onScroll);
   }
 
   void _onScroll() {
-    if (_scrollController.position.pixels ==
-        _scrollController.position.maxScrollExtent) {
-      _loadMoreNotifications();
+    if (_scrollController.position.pixels == _scrollController.position.maxScrollExtent) {
+      final state = context.read<NotificationBloc>().state;
+      if (state is NotificationLoaded && !state.hasReachedMax) {
+        context.read<NotificationBloc>().add(LoadNotifications(page: state.currentPage + 1));
+      }
     }
   }
 
-  void _loadMoreNotifications() {
-    final state = _notificationBloc.state;
-    if (state is NotificationLoaded && !state.hasReachedMax) {
-      _notificationBloc.add(LoadNotifications(page: state.currentPage + 1));
+  int _getUnreadCount(NotificationState state) {
+    if (state is NotificationLoaded) {
+      return state.notifications.where((notification) => !notification.isRead).length;
     }
+    return 0;
+  }
+
+  void _showMarkAllReadConfirmation(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          backgroundColor: Colors.grey[900],
+          title: Text(
+            'تحديد الكل كمقروء',
+            style: GoogleFonts.cairo(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: Text(
+            'هل تريد تحديد جميع الإشعارات كمقروءة؟',
+            style: GoogleFonts.cairo(
+              color: Colors.white70,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(
+                'إلغاء',
+                style: GoogleFonts.cairo(
+                  color: Colors.blue,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                context.read<NotificationBloc>().add(MarkAllAsRead());
+                
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    backgroundColor: Colors.green,
+                    content: Text(
+                      'تم تحديد جميع الإشعارات كمقروءة',
+                      style: GoogleFonts.cairo(),
+                    ),
+                  ),
+                );
+              },
+              child: Text(
+                'تأكيد',
+                style: GoogleFonts.cairo(
+                  color: Colors.green,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _handleNotificationTap(AppNotification notification, BuildContext context) {
+    // تحديد الإشعار كمقروء أولاً
+    context.read<NotificationBloc>().add(MarkAsRead(notification.id));
+
+    // التنقل بناءً على نوع الإشعار وبيانات التوجيه
+    _navigateBasedOnNotification(notification, context);
+  }
+
+  void _navigateBasedOnNotification(AppNotification notification, BuildContext context) {
+    final params = notification.routing.params;
+    
+    switch (notification.routing.screen) {
+      case 'OrderDetails':
+        Navigator.pushNamed(
+          context,
+          '/order-details',
+          arguments: {
+            'orderId': params['orderId'],
+            'orderType': params['orderType'] ?? 'fuel',
+          },
+        );
+        break;
+        
+      case 'TrackOrder':
+        Navigator.pushNamed(
+          context,
+          '/track-order',
+          arguments: {
+            'orderId': params['orderId'],
+          },
+        );
+        break;
+        
+      case 'ChatScreen':
+        Navigator.pushNamed(
+          context,
+          '/chat',
+          arguments: {
+            'orderId': params['orderId'],
+            'chatId': params['chatId'],
+          },
+        );
+        break;
+        
+      case 'PaymentReview':
+        Navigator.pushNamed(
+          context,
+          '/payment-proof',
+          arguments: {
+            'orderId': params['orderId'],
+          },
+        );
+        break;
+        
+      case 'FuelOrderDetails':
+        Navigator.pushNamed(
+          context,
+          '/fuel-order-details',
+          arguments: {
+            'orderId': params['orderId'],
+          },
+        );
+        break;
+        
+      default:
+        // إذا لم تكن هناك شاشة محددة، عرض تفاصيل الإشعار
+        _showNotificationDetails(notification, context);
+    }
+  }
+
+  void _showNotificationDetails(AppNotification notification, BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => NotificationDetailsScreen(notification: notification),
+      ),
+    );
+  }
+
+  void _showDeleteConfirmation(AppNotification notification, BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return AlertDialog(
+          backgroundColor: Colors.grey[900],
+          title: Text(
+            'حذف الإشعار',
+            style: GoogleFonts.cairo(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: Text(
+            'هل أنت متأكد من أنك تريد حذف هذا الإشعار؟',
+            style: GoogleFonts.cairo(
+              color: Colors.white70,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(
+                'إلغاء',
+                style: GoogleFonts.cairo(
+                  color: Colors.blue,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                context.read<NotificationBloc>().add(DeleteNotification(notification.id));
+                
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    backgroundColor: Colors.green,
+                    content: Text(
+                      'تم حذف الإشعار بنجاح',
+                      style: GoogleFonts.cairo(),
+                    ),
+                  ),
+                );
+              },
+              child: Text(
+                'حذف',
+                style: GoogleFonts.cairo(
+                  color: Colors.red,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    _refreshController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.black,
       appBar: AppBar(
-        title: const Text('الإشعارات'),
+        backgroundColor: Colors.black,
+        title: Padding(
+          padding: const EdgeInsets.only(right: 55),
+          child: Text(
+            'الإشعارات',
+            style: GoogleFonts.cairo(
+              color: Colors.white,
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.checklist),
-            onPressed: () {
-              _notificationBloc.add(MarkAllAsRead());
+          // زر تحديد الكل كمقروء
+          BlocBuilder<NotificationBloc, NotificationState>(
+            builder: (context, state) {
+              final unreadCount = _getUnreadCount(state);
+              if (unreadCount > 0) {
+                return Container(
+                  margin: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withOpacity(0.2),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.orange.withOpacity(0.3)),
+                  ),
+                  child: IconButton(
+                    icon: const Icon(Icons.mark_email_read, color: Colors.orange),
+                    onPressed: () {
+                      _showMarkAllReadConfirmation(context);
+                    },
+                    tooltip: 'تحديد الكل كمقروء',
+                  ),
+                );
+              }
+              return const SizedBox.shrink();
             },
-            tooltip: 'تحديد الكل كمقروء',
+          ),
+          
+          // زر التحديث
+          Container(
+            margin: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: Colors.blue.withOpacity(0.2),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.blue.withOpacity(0.3)),
+            ),
+            child: IconButton(
+              icon: const Icon(Icons.refresh, color: Colors.blue),
+              onPressed: () {
+                context.read<NotificationBloc>().add(LoadNotifications());
+              },
+              tooltip: 'تحديث',
+            ),
           ),
         ],
       ),
-      body: BlocBuilder<NotificationBloc, NotificationState>(
-        builder: (context, state) {
-          if (state is NotificationLoading) {
-            return const Center(child: CircularProgressIndicator());
-          } else if (state is NotificationError) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(state.message),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: () {
-                      _notificationBloc.add(LoadNotifications());
-                    },
-                    child: const Text('إعادة المحاولة'),
-                  ),
-                ],
-              ),
-            );
-          } else if (state is NotificationLoaded) {
-            return _buildNotificationsList(state);
-          } else {
-            return const Center(child: Text('لا توجد إشعارات'));
-          }
-        },
-      ),
-    );
-  }
-
-  Widget _buildNotificationsList(NotificationLoaded state) {
-    if (state.notifications.isEmpty) {
-      return const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.notifications_none, size: 64, color: Colors.grey),
-            SizedBox(height: 16),
-            Text('لا توجد إشعارات'),
-          ],
-        ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: () async {
-        _notificationBloc.add(LoadNotifications());
-      },
-      child: ListView.builder(
-        controller: _scrollController,
-        itemCount: state.notifications.length + (state.hasReachedMax ? 0 : 1),
-        itemBuilder: (context, index) {
-          if (index >= state.notifications.length) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          return _buildNotificationItem(state.notifications[index]);
-        },
-      ),
-    );
-  }
-
-  Widget _buildNotificationItem(AppNotification notification) {
-    return Dismissible(
-      key: Key(notification.id),
-      direction: DismissDirection.endToStart,
-      background: Container(
-        color: Colors.red,
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        child: const Icon(Icons.delete, color: Colors.white),
-      ),
-      onDismissed: (direction) {
-        context.read<NotificationBloc>().add(DeleteNotification(notification.id));
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم حذف الإشعار')),
-        );
-      },
-      child: Card(
-        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        color: notification.isRead ? Colors.white : Colors.blue[50],
-        child: ListTile(
-          leading: _getNotificationIcon(notification.type),
-          title: Text(
-            notification.title,
-            style: TextStyle(
-              fontWeight: notification.isRead ? FontWeight.normal : FontWeight.bold,
-            ),
-          ),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(notification.body),
-              const SizedBox(height: 4),
-              Text(
-                _formatDate(notification.createdAt),
-                style: const TextStyle(fontSize: 12, color: Colors.grey),
-              ),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.black,
+              Color(0xFF1a1a1a),
+              Colors.black,
             ],
           ),
-          trailing: notification.isRead
-              ? null
-              : const Icon(Icons.circle, color: Colors.blue, size: 12),
-          onTap: () {
-            if (!notification.isRead) {
-              context.read<NotificationBloc>().add(MarkAsRead(notification.id));
+        ),
+        child: BlocConsumer<NotificationBloc, NotificationState>(
+          listener: (context, state) {
+            if (state is NotificationError) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(state.message),
+                  backgroundColor: Colors.red,
+                ),
+              );
             }
-            _handleNotificationTap(notification);
+          },
+          builder: (context, state) {
+            return _buildBodyContent(state, context);
           },
         ),
       ),
     );
   }
 
-  Widget _getNotificationIcon(String type) {
-    IconData icon;
-    Color color;
-
-    switch (type) {
-      case 'order_new':
-        icon = Icons.shopping_cart;
-        color = Colors.green;
-        break;
-      case 'order_status':
-        icon = Icons.update;
-        color = Colors.orange;
-        break;
-      case 'payment_verified':
-        icon = Icons.payment;
-        color = Colors.green;
-        break;
-      case 'chat_message':
-        icon = Icons.chat;
-        color = Colors.blue;
-        break;
-      default:
-        icon = Icons.notifications;
-        color = Colors.grey;
+  Widget _buildBodyContent(NotificationState state, BuildContext context) {
+    if (state is NotificationLoading) {
+      final notifications = _getCurrentNotifications(context);
+      if (notifications.isEmpty) {
+        return Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircularProgressIndicator(
+                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'جاري تحميل الإشعارات...',
+                style: GoogleFonts.cairo(
+                  color: Colors.white54,
+                  fontSize: 16,
+                ),
+              ),
+            ],
+          ),
+        );
+      }
     }
 
-    return CircleAvatar(
-      backgroundColor: color.withOpacity(0.2),
-      child: Icon(icon, color: color, size: 20),
+    if (state is NotificationError) {
+      final notifications = _getCurrentNotifications(context);
+      if (notifications.isEmpty) {
+        return Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.error_outline,
+                size: 64,
+                color: Colors.red.withOpacity(0.7),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'حدث خطأ',
+                style: GoogleFonts.cairo(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Text(
+                  state.message,
+                  style: GoogleFonts.cairo(
+                    color: Colors.white54,
+                    fontSize: 14,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () {
+                  context.read<NotificationBloc>().add(LoadNotifications());
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.blue,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: Text(
+                  'إعادة المحاولة',
+                  style: GoogleFonts.cairo(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+    }
+
+    // الحصول على الإشعارات الحالية من الـ state
+    final notifications = _getCurrentNotifications(context);
+    
+    if (notifications.isEmpty && state is! NotificationLoading) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.black.withOpacity(0.3),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white.withOpacity(0.1)),
+              ),
+              child: Icon(
+                Icons.notifications_none,
+                size: 60,
+                color: Colors.white54,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'لا توجد إشعارات',
+              style: GoogleFonts.cairo(
+                fontSize: 18,
+                color: Colors.white54,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'سيظهر هنا جميع إشعارات النظام والطلبات',
+              style: GoogleFonts.cairo(
+                fontSize: 14,
+                color: Colors.white38,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () {
+                context.read<NotificationBloc>().add(LoadNotifications());
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.blue.withOpacity(0.3),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: Text(
+                'تحديث',
+                style: GoogleFonts.cairo(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // حالة العرض العادية مع بيانات
+    return SmartRefresher(
+      controller: _refreshController,
+      onRefresh: () async {
+        context.read<NotificationBloc>().add(LoadNotifications());
+        _refreshController.refreshCompleted();
+      },
+      header: const WaterDropHeader(
+        waterDropColor: Colors.white,
+      ),
+      child: _buildNotificationsList(context, state),
     );
   }
 
-  String _formatDate(DateTime date) {
-    final now = DateTime.now();
-    final difference = now.difference(date);
-
-    if (difference.inMinutes < 1) {
-      return 'الآن';
-    } else if (difference.inHours < 1) {
-      return 'قبل ${difference.inMinutes} دقيقة';
-    } else if (difference.inDays < 1) {
-      return 'قبل ${difference.inHours} ساعة';
-    } else {
-      return '${date.day}/${date.month}/${date.year}';
+  // دالة مساعدة للحصول على الإشعارات الحالية
+  List<AppNotification> _getCurrentNotifications(BuildContext context) {
+    final state = context.read<NotificationBloc>().state;
+    if (state is NotificationLoaded) {
+      return state.notifications;
     }
+    return [];
   }
 
-  void _handleNotificationTap(AppNotification notification) {
-    // التنقل للشاشة المناسبة بناءً على routing data
-    if (notification.routing.screen.isNotEmpty) {
-      Navigator.of(context).pushNamed(
-        notification.routing.screen,
-        arguments: notification.routing.params,
-      );
-    }
-  }
+  Widget _buildNotificationsList(BuildContext context, NotificationState state) {
+    final notifications = _getCurrentNotifications(context);
+    final hasMore = state is NotificationLoaded && !state.hasReachedMax;
+    final unreadCount = _getUnreadCount(state);
 
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
+    return Column(
+      children: [
+        // شريط الإحصائيات
+        if (unreadCount > 0)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            decoration: BoxDecoration(
+              color: Colors.blue.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.blue.withOpacity(0.3)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.notifications_active,
+                  size: 16,
+                  color: Colors.blue,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'لديك $unreadCount إشعار غير مقروء',
+                  style: GoogleFonts.cairo(
+                    fontSize: 14,
+                    color: Colors.blue,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        
+        // قائمة الإشعارات
+        Expanded(
+          child: ListView.builder(
+            controller: _scrollController,
+            padding: const EdgeInsets.all(16),
+            itemCount: notifications.length + (hasMore ? 1 : 0),
+            itemBuilder: (context, index) {
+              if (index >= notifications.length) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16.0),
+                    child: CircularProgressIndicator(
+                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    ),
+                  ),
+                );
+              }
+              
+              final notification = notifications[index];
+              
+              return NotificationItem(
+                notification: notification,
+                isRead: notification.isRead,
+                onTap: () {
+                  _handleNotificationTap(notification, context);
+                },
+                onDelete: () {
+                  _showDeleteConfirmation(notification, context);
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
   }
 }

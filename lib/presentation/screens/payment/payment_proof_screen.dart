@@ -5,6 +5,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'dart:io';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:path/path.dart' as path;
+
 
 class PaymentProofScreen extends StatefulWidget {
   final dynamic order;
@@ -668,69 +671,69 @@ class _PaymentProofScreenState extends State<PaymentProofScreen> {
   }
 
   Future<void> _submitPaymentProof(
-    String orderId,
-    String orderType,
-    PaymentProvider paymentProvider,
-  ) async {
-    try {
-      final receiptUrl = _receiptImage!.path;
+  String orderId,
+  String orderType,
+  PaymentProvider paymentProvider,
+) async {
+  try {
+    if (_receiptImage == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('يرجى رفع صورة الإيصال أولاً')),
+      );
+      return;
+    }
 
-      final paymentProofData = {
-        'orderNumber': widget.order?.orderNumber ?? '',
-        'amount': widget.order?.pricing.finalPrice ?? 0.0,
-        'bankName': 'مصرف الراجحي',
-        'accountNumber': 'SA1234567890123456789012',
-        'accountName': 'شركة البحيرة العربية للنقليات',
-        'iban': 'SA03 8000 0000 6080 1016 7519',
-        'receiptFile': receiptUrl,
-        'transferDate': DateTime.now().toString(),
-        'paymentMethod': 'bank_transfer',
-      };
+    // ✅ 1. ارفع الصورة إلى Firebase Storage
+    final fileName = path.basename(_receiptImage!.path);
+    final storageRef = FirebaseStorage.instance
+        .ref()
+        .child('payment_receipts/$orderId/$fileName');
 
-      await paymentProvider.uploadPaymentProof(
-        orderId: orderId,
-        orderType: orderType,
-        paymentData: paymentProofData,
+    final uploadTask = await storageRef.putFile(_receiptImage!);
+    final downloadUrl = await uploadTask.ref.getDownloadURL();
+
+    // ✅ 2. جهّز بيانات الدفع مع رابط الصورة الجديد
+    final paymentProofData = {
+      'orderNumber': widget.order?.orderNumber ?? '',
+      'amount': widget.order?.pricing.finalPrice ?? 0.0,
+      'bankName': 'مصرف الراجحي',
+      'accountNumber': 'SA1234567890123456789012',
+      'accountName': 'شركة البحيرة العربية للنقليات',
+      'iban': 'SA03 8000 0000 6080 1016 7519',
+      'receiptFile': downloadUrl, // 🔥 الرابط بدل المسار المحلي
+      'transferDate': DateTime.now().toString(),
+      'paymentMethod': 'bank_transfer',
+    };
+
+    // ✅ 3. أرسل البيانات إلى السيرفر
+    await paymentProvider.uploadPaymentProof(
+      orderId: orderId,
+      orderType: orderType,
+      paymentData: paymentProofData,
+    );
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('تم رفع إثبات الدفع بنجاح'),
+          backgroundColor: Colors.green,
+        ),
       );
 
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'تم رفع إثبات الدفع بنجاح',
-              style: GoogleFonts.cairo(),
-            ),
-            backgroundColor: Colors.green,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
-
-        Navigator.pushReplacementNamed(
-          context,
-          '/fuel-orders',
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'خطأ في رفع الإيصال: $e',
-              style: GoogleFonts.cairo(),
-            ),
-            backgroundColor: Colors.red,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        );
-      }
+      Navigator.pushReplacementNamed(context, '/fuel-orders');
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('خطأ في رفع الإيصال: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
+}
+
 
   String _getFuelTypeText(String fuelType) {
     switch (fuelType) {

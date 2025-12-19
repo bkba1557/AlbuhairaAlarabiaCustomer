@@ -5,6 +5,7 @@ import 'package:customer/presentation/screens/notifications/notifications_screen
 import 'package:customer/presentation/screens/payment/payment_methods_screen.dart';
 import 'package:customer/presentation/screens/profile/addresses_screen.dart';
 import 'package:customer/presentation/screens/profile/edit_profile_screen.dart';
+import 'package:customer/presentation/widgets/common/bottom_nav_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';

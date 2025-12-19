@@ -26,8 +26,8 @@ android {
         applicationId = "albuhaira.a1999.com"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-        versionCode = 5
-        versionName = "5.1.2"
+        versionCode = 7
+        versionName = "7.1.2"
         multiDexEnabled = true
     }
 
@@ -77,6 +77,10 @@ dependencies {
     implementation("androidx.core:core-ktx:1.10.1")
     implementation("com.google.android.material:material:1.11.0")
     implementation("androidx.multidex:multidex:2.0.1")
+
+    implementation(platform("com.google.firebase:firebase-bom:34.6.0"))
+    
+    implementation("com.google.firebase:firebase-analytics")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

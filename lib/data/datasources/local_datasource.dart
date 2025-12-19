@@ -164,6 +164,7 @@
 // }
 
 import 'dart:convert';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -193,6 +194,17 @@ class LocalDataSource {
     _prefs = await SharedPreferences.getInstance();
     print('LocalDataSource: SharedPreferences تم تهيئته بنجاح');
   }
+   Future<List<Map<String, dynamic>>?> getList(String key) async {
+    try {
+      final jsonString = _prefs?.getString(key);
+      if (jsonString == null) return null;
+      final List<dynamic> decoded = json.decode(jsonString);
+      return decoded.cast<Map<String, dynamic>>();
+    } catch (e) {
+      print('⚠️ خطأ في getList: $e');
+      return null;
+    }
+  }
 
   // ====================== الدوال الأساسية ======================
 
@@ -201,6 +213,66 @@ class LocalDataSource {
     await p.setString(_userKey, jsonEncode(user));
     print('تم حفظ اليوزر بنجاح (id: ${user['id'] ?? user['_id']})');
   }
+
+   Future<void> setList(String key, List<Map<String, dynamic>> list) async {
+    try {
+      final jsonString = json.encode(list);
+      await _prefs?.setString(key, jsonString);
+    } catch (e) {
+      print('⚠️ خطأ في setList: $e');
+    }
+  }
+
+  Future<void> setString(String key, String value) async {
+    try {
+      await _prefs?.setString(key, value);
+    } catch (e) {
+      print('⚠️ خطأ في setString: $e');
+    }
+  }
+
+  // دالة للحصول على قيمة نصية واحدة
+  String? getString(String key) {
+    try {
+      return _prefs?.getString(key);
+    } catch (e) {
+      print('⚠️ خطأ في getString: $e');
+      return null;
+    }
+  }
+
+  
+
+  // داخل LocalDataSource
+Future<void> addNotificationFromFCM(RemoteMessage message) async {
+  try {
+    await init(); // تأكد من تهيئة SharedPreferences أو قاعدة البيانات المحلية
+    final existing = await getList('notifications') ?? [];
+
+    final newNotification = {
+      'id': message.messageId ?? 'fcm_${DateTime.now().millisecondsSinceEpoch}',
+      'title': message.notification?.title ?? 'إشعار جديد',
+      'body': message.notification?.body ?? '',
+      'data': message.data,
+      'type': message.data['type'] ?? 'system',
+      'createdAt': DateTime.now().toIso8601String(),
+      'isRead': false,
+    };
+
+    existing.insert(0, newNotification);
+
+    // احتفظ بأقصى 100 إشعار
+    if (existing.length > 100) {
+      existing.removeRange(100, existing.length);
+    }
+
+    await setList('notifications', existing);
+    print('💾 تم حفظ إشعار FCM محلياً: ${newNotification['title']}');
+  } catch (e) {
+    print('⚠️ خطأ في addNotificationFromFCM: $e');
+  }
+}
+
 
   Future<String?> getUserId() async {
   final p = await prefs;

@@ -34,6 +34,9 @@ class FuelTransferRequest {
   final String? rejectionReason;
   final Map<String, dynamic>? pricing;
   final Map<String, dynamic>? coordinates;
+  // ✅ إضافة الخصائص الجديدة
+  final String? invoiceUrl;
+  final DateTime? invoiceUploadedAt;
 
   FuelTransferRequest({
     required this.id,
@@ -53,6 +56,9 @@ class FuelTransferRequest {
     this.rejectionReason,
     this.pricing,
     this.coordinates,
+    // ✅ إضافة المعاملات الجديدة
+    this.invoiceUrl,
+    this.invoiceUploadedAt,
   });
 
   // Constructor لإنشاء كائن فارغ
@@ -73,7 +79,9 @@ class FuelTransferRequest {
         finalPrice = null,
         rejectionReason = null,
         pricing = null,
-        coordinates = null;
+        coordinates = null,
+        invoiceUrl = null,
+        invoiceUploadedAt = null;
 
   factory FuelTransferRequest.fromJson(Map<String, dynamic> json) {
     try {
@@ -132,6 +140,35 @@ class FuelTransferRequest {
         return json['deliveryLocation'] ?? '';
       }
 
+      // ✅ معالجة رابط الفاتورة الجديد
+      String? parseInvoiceUrl() {
+        // محاولة الحصول على الرابط من عدة أماكن
+        if (json['invoice_url'] != null) {
+          return json['invoice_url']?.toString();
+        }
+        if (json['invoiceUrl'] != null) {
+          return json['invoiceUrl']?.toString();
+        }
+        if (json['documents'] != null && json['documents'] is Map) {
+          return json['documents']['invoice']?['url']?.toString();
+        }
+        return null;
+      }
+
+      // ✅ معالجة تاريخ رفع الفاتورة
+      DateTime? parseInvoiceUploadedAt() {
+        if (json['invoice_uploaded_at'] != null) {
+          return parseDate(json['invoice_uploaded_at']);
+        }
+        if (json['invoiceUploadedAt'] != null) {
+          return parseDate(json['invoiceUploadedAt']);
+        }
+        if (json['documents'] != null && json['documents'] is Map) {
+          return parseDate(json['documents']['invoice']?['uploadedAt']);
+        }
+        return null;
+      }
+
       return FuelTransferRequest(
         id: json['_id']?.toString() ?? json['id']?.toString() ?? '',
         orderNumber: json['orderNumber']?.toString(),
@@ -145,11 +182,14 @@ class FuelTransferRequest {
         updatedAt: json['updatedAt'] != null ? parseDate(json['updatedAt']) : null,
         customerId: _parseUserId(json['customer']),
         driverId: _parseUserId(json['driver']),
-        aramcoInvoiceUrl: _parseInvoiceUrl(json),
+        aramcoInvoiceUrl: _parseAramcoInvoiceUrl(json),
         finalPrice: json['pricing']?['finalPrice']?.toDouble(),
         rejectionReason: json['review']?['rejectionReason']?.toString(),
         pricing: json['pricing'] is Map ? Map<String, dynamic>.from(json['pricing']) : null,
         coordinates: json['coordinates'] is Map ? Map<String, dynamic>.from(json['coordinates']) : null,
+        // ✅ إضافة القيم الجديدة
+        invoiceUrl: parseInvoiceUrl(),
+        invoiceUploadedAt: parseInvoiceUploadedAt(),
       );
     } catch (e) {
       print('❌ خطأ في تحويل JSON إلى FuelTransferRequest: $e');
@@ -166,8 +206,8 @@ class FuelTransferRequest {
     return null;
   }
 
-  // دالة مساعدة لمعالجة رابط الفاتورة
-  static String? _parseInvoiceUrl(Map<String, dynamic> json) {
+  // دالة مساعدة لمعالجة رابط فاتورة أرامكو
+  static String? _parseAramcoInvoiceUrl(Map<String, dynamic> json) {
     if (json['documents'] != null && json['documents'] is Map) {
       return json['documents']['aramcoInvoice']?['url']?.toString();
     }
@@ -214,6 +254,9 @@ class FuelTransferRequest {
       if (rejectionReason != null) 'rejectionReason': rejectionReason,
       if (pricing != null) 'pricing': pricing,
       if (coordinates != null) 'coordinates': coordinates,
+      // ✅ إضافة الخصائص الجديدة
+      if (invoiceUrl != null) 'invoiceUrl': invoiceUrl,
+      if (invoiceUploadedAt != null) 'invoiceUploadedAt': invoiceUploadedAt!.toIso8601String(),
     };
   }
 
@@ -301,6 +344,12 @@ class FuelTransferRequest {
     return status == TransferStatus.cancelled;
   }
 
+  // ✅ خاصية للتحقق من وجود فاتورة
+  bool get hasInvoice => invoiceUrl != null && invoiceUrl!.isNotEmpty;
+
+  // ✅ خاصية للحصول على رابط الفاتورة مع وضع افتراضي
+  String get invoiceUrlOrDefault => invoiceUrl ?? aramcoInvoiceUrl ?? '';
+
   // دالة للمساواة بين الكائنات
   @override
   bool operator ==(Object other) =>
@@ -331,6 +380,9 @@ class FuelTransferRequest {
     String? rejectionReason,
     Map<String, dynamic>? pricing,
     Map<String, dynamic>? coordinates,
+    // ✅ إضافة المعاملات الجديدة
+    String? invoiceUrl,
+    DateTime? invoiceUploadedAt,
   }) {
     return FuelTransferRequest(
       id: id ?? this.id,
@@ -350,11 +402,25 @@ class FuelTransferRequest {
       rejectionReason: rejectionReason ?? this.rejectionReason,
       pricing: pricing ?? this.pricing,
       coordinates: coordinates ?? this.coordinates,
+      // ✅ إضافة القيم الجديدة
+      invoiceUrl: invoiceUrl ?? this.invoiceUrl,
+      invoiceUploadedAt: invoiceUploadedAt ?? this.invoiceUploadedAt,
     );
   }
 
   @override
   String toString() {
-    return 'FuelTransferRequest(id: $id, orderNumber: $orderNumber, company: $company, quantity: $quantity, status: $status)';
+    return 'FuelTransferRequest(id: $id, orderNumber: $orderNumber, company: $company, quantity: $quantity, status: $status, invoiceUrl: $invoiceUrl)';
   }
+
+  // ✅ دالة لإنشاء كائن مع فاتورة
+  FuelTransferRequest withInvoice(String url, {DateTime? uploadedAt}) {
+    return copyWith(
+      invoiceUrl: url,
+      invoiceUploadedAt: uploadedAt ?? DateTime.now(),
+    );
+  }
+
+  // ✅ دالة للتحقق من وجود فاتورة أرامكو
+  bool get hasAramcoInvoice => aramcoInvoiceUrl != null && aramcoInvoiceUrl!.isNotEmpty;
 }

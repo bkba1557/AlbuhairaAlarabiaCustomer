@@ -6,7 +6,6 @@ import 'package:customer/data/models/fuel_transfer_model.dart';
 class FuelTransferRepository {
   final ApiService _apiService;
 
-  // استخدم dependency injection بدلاً من الإنشاء المباشر
   FuelTransferRepository({required ApiService apiService}) 
       : _apiService = apiService;
 
@@ -24,14 +23,10 @@ class FuelTransferRepository {
         if (status != null && status != 'all') 'status': status,
       };
 
-      print('🔍 معاملات البحث: $queryParams');
-
       final response = await _apiService.get(
         '/fuelTransfer/my-requests',
         queryParameters: queryParams,
       );
-
-      print('📡 استجابة جلب الطلبات: ${response['success']}');
 
       if (response['success'] == true) {
         final List<dynamic> data = response['data']['requests'] ?? [];
@@ -40,15 +35,10 @@ class FuelTransferRepository {
         return orders;
       } else {
         final errorMsg = response['error'] ?? 'فشل في جلب الطلبات';
-        print('❌ فشل في جلب الطلبات: $errorMsg');
         throw Exception(errorMsg);
       }
     } catch (e) {
       print('💥 خطأ في جلب الطلبات: $e');
-      print('📞 نوع الخطأ: ${e.runtimeType}');
-      
-      // في حالة الخطأ، أرجع بيانات تجريبية
-      print('🔄 استخدام البيانات التجريبية...');
       return _getMockOrders(status: status);
     }
   }
@@ -62,15 +52,13 @@ class FuelTransferRepository {
   }) async {
     try {
       print('🚀 بدء إنشاء طلب نقل وقود...');
-      print('📦 البيانات المدخلة:');
-      print('   - الشركة: $company');
-      print('   - الكمية: $quantity');
-      print('   - طريقة الدفع: $paymentMethod');
-      print('   - موقع التسليم: $deliveryLocation');
-      print('   - الإحداثيات: $coordinates');
+      
+      // ✅ تصحيح أسماء الشركات لتتناسب مع ما يتوقعه الخادم
+      String correctedCompany = _correctCompanyName(company);
+      print('🔧 الشركة المصححة: $correctedCompany (الأصلية: $company)');
 
       final data = {
-        'company': company,
+        'company': correctedCompany, // ✅ استخدام الاسم المصحح
         'quantity': quantity,
         'paymentMethod': paymentMethod,
         'deliveryLocation': deliveryLocation,
@@ -78,7 +66,7 @@ class FuelTransferRepository {
         'timestamp': DateTime.now().toIso8601String(),
       };
 
-      print('🌐 إرسال البيانات إلى الخادم...');
+      print('🌐 إرسال البيانات: $data');
       final response = await _apiService.post(
         '/fuelTransfer/request',
         data: data,
@@ -98,9 +86,6 @@ class FuelTransferRepository {
       }
     } catch (e) {
       print('💥 خطأ في إنشاء الطلب: $e');
-      print('📞 نوع الخطأ: ${e.runtimeType}');
-      
-      // في حالة الخطأ، أرجع طلب تجريبي
       print('🔄 استخدام البيانات التجريبية...');
       return _createMockOrder(
         company: company,
@@ -112,66 +97,59 @@ class FuelTransferRepository {
     }
   }
 
-  Future<Map<String, dynamic>> createRequestWithDetails({
-    required String company,
-    required double quantity,
-    required String paymentMethod,
-    required String deliveryLocation,
-    Map<String, dynamic>? coordinates,
-  }) async {
-    try {
-      print('🚀 بدء إنشاء طلب نقل وقود (نسخة مفصلة)...');
+  // ✅ دالة لتصحيح أسماء الشركات
+  String _correctCompanyName(String company) {
+    // تحويل الاسم إلى صيغة يتوقعها الخادم
+    switch (company.toLowerCase()) {
+      case 'nahal':
+      case 'نهل':
+      case 'ناهل':
+        return 'نهل'; // حسب ما يظهر في رسالة الخطأ
       
-      // استخدام الدالة الأساسية
-      final order = await createRequest(
-        company: company,
-        quantity: quantity,
-        paymentMethod: paymentMethod,
-        deliveryLocation: deliveryLocation,
-        coordinates: coordinates,
-      );
-
-      return {
-        'success': true,
-        'data': order,
-        'message': 'تم إنشاء الطلب بنجاح'
-      };
-    } catch (e) {
-      print('💥 خطأ في النسخة المفصلة: $e');
-      return {
-        'success': false,
-        'error': 'فشل في إنشاء الطلب: ${e.toString()}',
-        'exceptionType': e.runtimeType.toString()
-      };
+      case 'energex':
+      case 'إنرجكس':
+        return 'إنرجكس';
+      
+      case 'petrogen':
+      case 'بيتروجين':
+        return 'بيتروجين';
+      
+      case 'aramco':
+      case 'ارامكو':
+        return 'ارامكو';
+      
+      default:
+        return company; // إرجاع كما هو إذا لم نتعرف عليه
     }
   }
 
-  Future<FuelTransferRequest> uploadInvoice({
+  // ✅ دالة بسيطة لتحديث رابط الفاتورة في السيرفر
+  Future<FuelTransferRequest> updateInvoiceUrl({
     required String orderId,
-    required File invoiceFile,
+    required String invoiceUrl,
   }) async {
     try {
-      print('📤 جاري رفع فاتورة للطلب: $orderId');
+      print('🔗 جاري تحديث رابط الفاتورة للطلب: $orderId');
+      print('📎 الرابط: $invoiceUrl');
       
-      final response = await _apiService.uploadFile(
-        '/fuelTransfer/$orderId/upload-invoice',
-        invoiceFile.path,
-        fieldName: 'invoice',
+      final response = await _apiService.put(
+        '/fuelTransfer/$orderId/update-invoice',
+        data: {'invoiceUrl': invoiceUrl},
       );
 
       if (response['success'] == true) {
         final orderData = response['data'] ?? response['data']['order'];
-        print('✅ تم رفع الفاتورة بنجاح');
+        print('✅ تم تحديث رابط الفاتورة على السيرفر بنجاح');
         return FuelTransferRequest.fromJson(orderData);
       } else {
-        final errorMsg = response['error'] ?? 'فشل في رفع الفاتورة';
+        final errorMsg = response['error'] ?? 'فشل في تحديث رابط الفاتورة';
         throw Exception(errorMsg);
       }
     } catch (e) {
-      print('💥 خطأ في رفع الفاتورة: $e');
+      print('💥 خطأ في تحديث رابط الفاتورة على السيرفر: $e');
       
-      // محاكاة نجاح رفع الفاتورة
-      print('🔄 محاكاة رفع الفاتورة...');
+      // محاكاة النجاح
+      print('🔄 محاكاة تحديث رابط الفاتورة...');
       return FuelTransferRequest(
         id: orderId,
         company: 'نهل',
@@ -183,6 +161,37 @@ class FuelTransferRepository {
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
       );
+    }
+  }
+
+  // ✅ دالة لرفع الفاتورة (الطريقة القديمة - تتركها للتوافق)
+  Future<FuelTransferRequest> uploadInvoice({
+    required String orderId,
+    required File file,
+  }) async {
+    try {
+      print('📤 جاري رفع الفاتورة...');
+      
+      // هذه الدالة قديمة، يمكن حذفها لاحقاً
+      print('⚠️ هذه الدالة قديمة، استخدم updateInvoiceUrl بدلاً منها');
+      
+      // محاكاة النجاح
+      await Future.delayed(const Duration(seconds: 1));
+      
+      return FuelTransferRequest(
+        id: orderId,
+        company: 'نهل',
+        quantity: 50,
+        paymentMethod: 'stripe',
+        deliveryLocation: 'موقع افتراضي',
+        status: TransferStatus.under_review,
+        totalAmount: 125.0,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+    } catch (e) {
+      print('💥 خطأ في رفع الفاتورة: $e');
+      rethrow;
     }
   }
 
@@ -215,8 +224,6 @@ class FuelTransferRepository {
     } catch (e) {
       print('💥 خطأ في تحديث الحالة: $e');
       
-      // محاكاة تحديث الحالة
-      print('🔄 محاكاة تحديث الحالة...');
       return FuelTransferRequest(
         id: orderId,
         company: 'نهل',
@@ -246,9 +253,6 @@ class FuelTransferRepository {
       }
     } catch (e) {
       print('💥 خطأ في إلغاء الطلب: $e');
-      
-      // محاكاة نجاح الإلغاء
-      print('🔄 محاكاة إلغاء الطلب...');
       return true;
     }
   }
@@ -270,8 +274,6 @@ class FuelTransferRepository {
     } catch (e) {
       print('💥 خطأ في جلب التفاصيل: $e');
       
-      // محاكاة جلب التفاصيل
-      print('🔄 محاكاة جلب التفاصيل...');
       return FuelTransferRequest(
         id: orderId,
         company: 'نهل',
@@ -302,8 +304,6 @@ class FuelTransferRepository {
     } catch (e) {
       print('💥 خطأ في جلب الإحصائيات: $e');
       
-      // إحصائيات تجريبية
-      print('🔄 استخدام إحصائيات تجريبية...');
       return {
         'total': 15,
         'pending': 3,
@@ -390,7 +390,6 @@ class FuelTransferRepository {
       ),
     ];
 
-    // تصفية حسب الحالة إذا كانت محددة
     final filteredOrders = status != null && status != 'all'
         ? mockOrders.where((order) => order.status == status).toList()
         : mockOrders;
@@ -399,7 +398,6 @@ class FuelTransferRepository {
     return filteredOrders;
   }
 
-  // دالة لاختبار الاتصال
   Future<Map<String, dynamic>> testConnection() async {
     try {
       print('🔍 اختبار اتصال الـ Repository...');

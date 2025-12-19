@@ -5,10 +5,13 @@ import 'package:customer/presentation/providers/fuel_transfer_provider.dart';
 import 'package:customer/presentation/providers/language_provider.dart';
 import 'package:customer/presentation/screens/fuelTransfer/fuel_transfer_orders_screen.dart';
 import 'package:customer/presentation/screens/payment/stripe_payment_screen.dart';
+import 'package:customer/services/firebase_storage_service.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:path/path.dart' as path;
 
 class FuelTransferRequestScreen extends StatefulWidget {
   const FuelTransferRequestScreen({super.key});
@@ -1285,114 +1288,109 @@ class _FuelTransferRequestScreenState extends State<FuelTransferRequestScreen> {
     }
   }
 
-  Future<void> _submitRequest(LanguageProvider languageProvider) async {
-    if (!_validatePaymentData(languageProvider)) return;
 
-    setState(() {
-      _isSubmitting = true;
-    });
 
-    try {
-      final provider = Provider.of<FuelTransferProvider>(context, listen: false);
-      
-      print('🔄 بدء إنشاء طلب نقل الوقود...');
-      print('📦 البيانات المدخلة:');
-      print('   - الشركة: $_selectedCompany');
-      print('   - الكمية: ${_quantityController.text}');
-      print('   - العنوان: ${_selectedAddress?.addressLine1}');
-      
-      // 1. إنشاء الطلب مع العنوان المختار
-      final success = await provider.createRequest(
-        company: _selectedCompany!,
-        quantity: double.parse(_quantityController.text),
-        paymentMethod: 'stripe',
-        deliveryLocation: _buildDeliveryLocation(),
+Future<void> _submitRequest(LanguageProvider languageProvider) async {
+  if (!_validatePaymentData(languageProvider)) return;
+
+  setState(() {
+    _isSubmitting = true;
+  });
+
+  try {
+    final provider = Provider.of<FuelTransferProvider>(context, listen: false);
+    
+    print('🔄 بدء إنشاء طلب نقل الوقود...');
+    print('📦 البيانات المدخلة:');
+    print('   - الشركة: $_selectedCompany');
+    print('   - الكمية: ${_quantityController.text}');
+    print('   - العنوان: ${_selectedAddress?.addressLine1}');
+    
+    // 1️⃣ إنشاء الطلب أولاً
+    final success = await provider.createRequest(
+      company: _selectedCompany!,
+      quantity: double.parse(_quantityController.text),
+      paymentMethod: 'stripe',
+      deliveryLocation: _buildDeliveryLocation(),
+    );
+
+    if (success && provider.currentRequest != null) {
+      final order = provider.currentRequest!;
+      print('✅ تم إنشاء الطلب: ${order.id}');
+
+      // 2️⃣ رفع الفاتورة (لو موجودة) - الخيار 3
+      if (_uploadedFile != null) {
+        print('📤 رفع الفاتورة مباشرة إلى Provider...');
+        
+        // ✅ هنا التصحيح: أرسل الملف مباشرة
+        await provider.uploadAramcoInvoiceFile(order.id, _uploadedFile!);
+        
+        print('✅ تم رفع الفاتورة بنجاح');
+      }
+
+      // 3️⃣ الانتقال إلى صفحة Stripe للدفع
+      print('💳 الانتقال لصفحة الدفع...');
+      final paymentSuccess = await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => StripePaymentScreen(
+            amount: _calculateTotalAmount(),
+            orderId: order.id,
+            currency: 'SAR',
+          ),
+        ),
       );
 
-      print('✅ نتيجة إنشاء الطلب: $success');
-      print('🔍 خطأ Provider: ${provider.error}');
-      print('🔍 الطلب الحالي: ${provider.currentRequest}');
+      if (paymentSuccess == true) {
+        print('✅ الدفع ناجح - تحديث حالة الطلب');
+        await provider.updateOrderStatus(orderId: order.id, status: 'paid');
 
-      if (success && provider.currentRequest != null) {
-        final order = provider.currentRequest!;
-        print('🎉 تم إنشاء الطلب بنجاح: ${order.id}');
-        
-        // 2. رفع الفاتورة إذا كانت موجودة
-        if (_uploadedFile != null) {
-          print('📤 رفع الفاتورة...');
-          await provider.uploadAramcoInvoice(order.id, _uploadedFile!);
-        }
-
-        // 3. الانتقال مباشرة لصفحة Stripe للدفع
-        print('💳 الانتقال لصفحة الدفع...');
-        final paymentSuccess = await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => StripePaymentScreen(
-              amount: _calculateTotalAmount(),
-              orderId: order.id,
-              currency: 'SAR',
-            ),
-          ),
-        );
-        
-        if (paymentSuccess == true) {
-          print('✅ الدفع ناجح - تحديث حالة الطلب');
-          // نجح الدفع - تحديث حالة الطلب
-          await provider.updateOrderStatus(
-            orderId: order.id,
-            status: 'paid',
+        if (mounted) {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (context) => FuelTransferOrdersScreen()),
+            (route) => false,
           );
 
-          // الانتقال لشاشة الطلبات في حالة النجاح
-          if (mounted) {
-            Navigator.pushAndRemoveUntil(
-              context,
-              MaterialPageRoute(
-                builder: (context) => FuelTransferOrdersScreen(),
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Row(
+                children: [
+                  Icon(Icons.check_circle, color: Colors.white),
+                  SizedBox(width: 8),
+                  Text(
+                    languageProvider.translate('request_created_success'),
+                    style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+                  ),
+                ],
               ),
-              (route) => false,
-            );
-            
-            // عرض رسالة نجاح
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    Icon(Icons.check_circle, color: Colors.white),
-                    SizedBox(width: 8),
-                    Text(
-                      languageProvider.translate('request_created_success'),
-                      style: GoogleFonts.cairo(fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-                backgroundColor: Colors.green,
-                duration: Duration(seconds: 3),
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
-          }
-        } else {
-          print('❌ تم إلغاء الدفع');
-          _showError(languageProvider.translate('payment_cancelled'), languageProvider);
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 3),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
         }
       } else {
-        print('❌ فشل في إنشاء الطلب: ${provider.error}');
-        _showError('${languageProvider.translate('request_failed')} - ${languageProvider.translate('no_internet')}', languageProvider);
+        print('❌ تم إلغاء الدفع');
+        _showError(languageProvider.translate('payment_cancelled'), languageProvider);
       }
-    } catch (e) {
-      print('❌ خطأ غير متوقع: $e');
-      _showError('${languageProvider.translate('error')}: $e', languageProvider);
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-        });
-      }
+    } else {
+      print('❌ فشل في إنشاء الطلب: ${provider.error}');
+      _showError('${languageProvider.translate('request_failed')} - ${languageProvider.translate('no_internet')}', languageProvider);
+    }
+  } catch (e, stackTrace) {
+    print('❌ خطأ غير متوقع: $e');
+    print('📋 Stack Trace: $stackTrace');
+    _showError('${languageProvider.translate('error')}: $e', languageProvider);
+  } finally {
+    if (mounted) {
+      setState(() {
+        _isSubmitting = false;
+      });
     }
   }
-
+}
+  
   String _buildDeliveryLocation() {
     if (_selectedAddress == null) return '';
     

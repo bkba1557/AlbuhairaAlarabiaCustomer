@@ -114,41 +114,76 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildNotificationButton(BuildContext context) {
-    return Consumer<NotificationProvider>(
-      builder: (context, notificationProvider, child) {
-        return Stack(
-          children: [
-            Container(
-              margin: EdgeInsets.only(right: 8),
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.3),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withOpacity(0.1)),
-              ),
-              child: IconButton(
-                icon: Icon(Icons.notifications, color: Colors.white),
-                onPressed: () {
-                  Navigator.pushNamed(context, '/notificiation');
-                },
-              ),
+  return Consumer<NotificationProvider>(
+    builder: (context, notificationProvider, child) {
+      return Stack(
+        children: [
+          Container(
+            margin: EdgeInsets.only(right: 8),
+            decoration: BoxDecoration(
+              color: Colors.black.withOpacity(0.3),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white.withOpacity(0.1)),
             ),
-            if (notificationProvider.unreadCount > 0)
-              Positioned(
-                right: 4,
-                top: 8,
-                child: Container(
-                  padding: EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: Colors.red,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.white, width: 1),
+            child: IconButton(
+              icon: Icon(
+                notificationProvider.isMuted ? Icons.notifications_off : Icons.notifications,
+                color: Colors.white,
+              ),
+              onPressed: () {
+                Navigator.pushNamed(context, '/notifications');
+              },
+              onLongPress: () {
+                // تبديل كتم الإشعارات بالضغط الطويل
+                notificationProvider.toggleMute();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      notificationProvider.isMuted 
+                          ? 'تم كتم الإشعارات 🔕' 
+                          : 'تم تفعيل الإشعارات 🔔',
+                      textAlign: TextAlign.center,
+                    ),
+                    backgroundColor: notificationProvider.isMuted ? Colors.orange : Colors.green,
+                    duration: Duration(seconds: 1),
                   ),
-                  constraints: BoxConstraints(
-                    minWidth: 18,
-                    minHeight: 18,
-                  ),
+                );
+              },
+            ),
+          ),
+          if (notificationProvider.unreadCount > 0)
+            Positioned(
+              right: 4,
+              top: 8,
+              child: Container(
+                padding: EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.red,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white, width: 1.5),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.red.withOpacity(0.5),
+                      blurRadius: 4,
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+                constraints: BoxConstraints(
+                  minWidth: 20,
+                  minHeight: 20,
+                ),
+                child: AnimatedSwitcher(
+                  duration: Duration(milliseconds: 300),
+                  transitionBuilder: (child, animation) {
+                    return ScaleTransition(
+                      scale: animation,
+                      child: child,
+                    );
+                  },
                   child: Text(
-                    '${notificationProvider.unreadCount > 99 ? '99+' : notificationProvider.unreadCount}',
+                    notificationProvider.unreadCount > 99 ? '99+' : '${notificationProvider.unreadCount}',
+                    key: ValueKey(notificationProvider.unreadCount),
                     style: GoogleFonts.cairo(
                       color: Colors.white,
                       fontSize: 10,
@@ -158,11 +193,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-          ],
-        );
-      },
-    );
-  }
+            ),
+        ],
+      );
+    },
+  );
+}
 
   Widget _buildBottomNavigationBar(LanguageProvider languageProvider) {
     return Container(

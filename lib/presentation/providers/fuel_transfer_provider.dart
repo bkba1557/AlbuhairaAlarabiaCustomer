@@ -1,20 +1,27 @@
 // providers/fuel_transfer_provider.dart
 import 'dart:io';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:customer/core/services/api_service.dart';
 import 'package:customer/data/models/fuel_transfer_model.dart';
 import 'package:customer/data/repositories/fuel_transfer_repository.dart';
-
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
-
+import 'package:path/path.dart';
 
 class FuelTransferProvider with ChangeNotifier {
   final FuelTransferRepository _repository;
   final ApiService _apiService;
+  // ✅ نفس طريقة CompleteProfileRepository: استخدام FirebaseFirestore.instance مباشرة
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   
   FuelTransferProvider({
     required FuelTransferRepository repository,
     required ApiService apiService,
-  }) : _repository = repository, _apiService = apiService;
+    // ❌ إزالة firestore من المعاملات لأنه غير ضروري
+  }) : _repository = repository,
+       _apiService = apiService {
+    print('✅ FuelTransferProvider initialized with FirebaseFirestore');
+  }
 
   List<FuelTransferRequest> _orders = [];
   bool _isLoading = false;
@@ -177,33 +184,113 @@ class FuelTransferProvider with ChangeNotifier {
     }
   }
 
-  // رفع فاتورة أرامكو
-  Future<bool> uploadAramcoInvoice(String orderId, File invoiceFile) async {
+  Future<bool> uploadAramcoInvoiceFile(String orderId, File invoiceFile) async {
     try {
       _isLoading = true;
       _error = null;
       notifyListeners();
 
-      print('📤 جاري رفع فاتورة أرامكو للطلب: $orderId');
-      
-      final updatedOrder = await _repository.uploadInvoice(
-        orderId: orderId,
-        invoiceFile: invoiceFile,
-      );
+      print('📤 جاري رفع فاتورة أرامكو للطلب: $orderId على Firebase...');
 
-      // تحديث الطلب في القائمة
+      // 1. رفع الملف إلى Firebase Storage
+      final fileName = basename(invoiceFile.path);
+      final storageRef = FirebaseStorage.instance
+          .ref()
+          .child('aramco_invoices/$orderId/${DateTime.now().millisecondsSinceEpoch}_$fileName');
+
+      print('📍 مسار التخزين: aramco_invoices/$orderId/$fileName');
+      
+      final uploadTask = await storageRef.putFile(invoiceFile);
+      final downloadUrl = await uploadTask.ref.getDownloadURL();
+
+      print('✅ تم رفع الفاتورة بنجاح: $downloadUrl');
+
+      // 2. ✅ الآن _firestore لن يكون null لأنه تم تهيئته مباشرة
+      await _firestore
+          .collection('fuel_transfers')
+          .doc(orderId)
+          .update({
+            'invoice_url': downloadUrl,
+            'invoice_uploaded_at': FieldValue.serverTimestamp(),
+            'updated_at': FieldValue.serverTimestamp(),
+          });
+
+      print('📝 تم تحديث رابط الفاتورة في Firestore');
+
+      // 3. تحديث الطلب في القائمة
       final index = _orders.indexWhere((order) => order.id == orderId);
       if (index != -1) {
+        final updatedOrder = _orders[index].copyWith(
+          invoiceUrl: downloadUrl,
+          invoiceUploadedAt: DateTime.now(),
+        );
         _orders[index] = updatedOrder;
         print('✅ تم تحديث الطلب بعد رفع الفاتورة');
       }
-      
-      _currentRequest = updatedOrder;
+
+      // 4. تحديث الطلب الحالي
+      if (_currentRequest?.id == orderId) {
+        _currentRequest = _currentRequest?.copyWith(
+          invoiceUrl: downloadUrl,
+          invoiceUploadedAt: DateTime.now(),
+        );
+      }
 
       return true;
     } catch (e) {
       _error = 'فشل في رفع الفاتورة: ${e.toString()}';
       print('❌ خطأ في رفع الفاتورة: $e');
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> uploadAramcoInvoiceUrl(String orderId, String invoiceUrl) async {
+    try {
+      _isLoading = true;
+      _error = null;
+      notifyListeners();
+
+      print('🔗 جاري ربط فاتورة أرامكو للطلب: $orderId');
+      print('📎 الرابط: $invoiceUrl');
+
+      // 1. ✅ الآن _firestore لن يكون null لأنه تم تهيئته مباشرة
+      await _firestore
+          .collection('fuel_transfers')
+          .doc(orderId)
+          .update({
+            'invoice_url': invoiceUrl,
+            'invoice_uploaded_at': FieldValue.serverTimestamp(),
+            'updated_at': FieldValue.serverTimestamp(),
+          });
+
+      print('📝 تم تحديث رابط الفاتورة في Firestore');
+
+      // 2. تحديث الطلب في القائمة
+      final index = _orders.indexWhere((order) => order.id == orderId);
+      if (index != -1) {
+        final updatedOrder = _orders[index].copyWith(
+          invoiceUrl: invoiceUrl,
+          invoiceUploadedAt: DateTime.now(),
+        );
+        _orders[index] = updatedOrder;
+        print('✅ تم تحديث الطلب بعد ربط الفاتورة');
+      }
+
+      // 3. تحديث الطلب الحالي
+      if (_currentRequest?.id == orderId) {
+        _currentRequest = _currentRequest?.copyWith(
+          invoiceUrl: invoiceUrl,
+          invoiceUploadedAt: DateTime.now(),
+        );
+      }
+
+      return true;
+    } catch (e) {
+      _error = 'فشل في ربط الفاتورة: ${e.toString()}';
+      print('❌ خطأ في ربط الفاتورة: $e');
       return false;
     } finally {
       _isLoading = false;
@@ -397,5 +484,21 @@ class FuelTransferProvider with ChangeNotifier {
     
     print('📊 نتائج الفحص: $results');
     return results;
+  }
+
+  // دالة مساعدة للرفع باستخدام FirebaseStorageService
+  Future<bool> uploadInvoiceUsingService(String orderId, File invoiceFile) async {
+    try {
+      print('🔄 استخدام FirebaseStorageService لرفع الفاتورة...');
+      
+      // يمكنك استدعاء FirebaseStorageService هنا
+      // final url = await FirebaseStorageService.uploadFileToFirebase(invoiceFile, ...);
+      
+      // أو استخدام الدالة الحالية
+      return await uploadAramcoInvoiceFile(orderId, invoiceFile);
+    } catch (e) {
+      print('❌ خطأ في رفع الفاتورة باستخدام الخدمة: $e');
+      return false;
+    }
   }
 }

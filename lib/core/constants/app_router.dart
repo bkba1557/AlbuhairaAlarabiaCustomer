@@ -443,7 +443,6 @@
 //   }
 // }
 
-
 import 'package:customer/data/models/fuel_order_model.dart';
 import 'package:customer/data/models/location_model.dart';
 import 'package:customer/presentation/screens/auth/login_screen.dart';
@@ -466,6 +465,7 @@ import 'package:customer/presentation/screens/payment/stripe_payment_screen.dart
 import 'package:customer/presentation/screens/profile/addresses_screen.dart';
 import 'package:customer/presentation/screens/supports/supports_helpr.dart';
 import 'package:customer/presentation/widgets/address/location_picker.dart';
+import 'package:customer/presentation/widgets/notification/notifications_screen.dart';
 import 'package:flutter/material.dart';
 
 class AppRouter {
@@ -482,6 +482,9 @@ class AppRouter {
       case '/register':
         return MaterialPageRoute(builder: (_) => RegisterScreen());
 
+      case '/notifications':
+        return MaterialPageRoute(builder: (_) => NotificationsScreen());
+
       case '/verify-phone':
         final phone = settings.arguments as String?;
         return MaterialPageRoute(
@@ -493,11 +496,12 @@ class AppRouter {
 
       case '/stripe-payment':
         final args = settings.arguments as Map<String, dynamic>? ?? {};
-        return MaterialPageRoute(builder: (_) => StripePaymentScreen(
-          amount: args['amount'] ?? 0.0,
-          orderId: args['orderId'] ?? '',
-          currency: args['currency'] ?? 'SAR',
-        ));
+        return MaterialPageRoute(
+            builder: (_) => StripePaymentScreen(
+                  amount: args['amount'] ?? 0.0,
+                  orderId: args['orderId'] ?? '',
+                  currency: args['currency'] ?? 'SAR',
+                ));
 
       case '/home':
         return MaterialPageRoute(builder: (_) => HomeScreen());
@@ -510,14 +514,16 @@ class AppRouter {
 
       case '/payment':
         final order = settings.arguments as FuelOrderModel;
-        return MaterialPageRoute(builder: (_) => BankTransferScreen(order: order));
+        return MaterialPageRoute(
+            builder: (_) => BankTransferScreen(order: order));
 
       case '/payment-proof':
         final args = settings.arguments as Map<String, dynamic>;
-        return MaterialPageRoute(builder: (_) => PaymentProofScreen(
-          order: args['order'],
-          paymentData: args['paymentData'],
-        ));
+        return MaterialPageRoute(
+            builder: (_) => PaymentProofScreen(
+                  order: args['order'],
+                  paymentData: args['paymentData'],
+                ));
 
       case '/track-order':
         final args = settings.arguments;
@@ -540,10 +546,11 @@ class AppRouter {
 
       case '/chat':
         final args = settings.arguments as Map<String, dynamic>? ?? {};
-        return MaterialPageRoute(builder: (_) => ChatScreen(
-          chatId: args['chatId'] ?? '',
-          orderId: args['orderId'] ?? '',
-        ));
+        return MaterialPageRoute(
+            builder: (_) => ChatScreen(
+                  chatId: args['chatId'] ?? '',
+                  orderId: args['orderId'] ?? '',
+                ));
 
       case '/company':
         return MaterialPageRoute(builder: (_) => CompaniesListScreen());
@@ -560,10 +567,11 @@ class AppRouter {
       case '/order-details':
       case '/orderDetails':
         final args = settings.arguments as Map<String, dynamic>? ?? {};
-        return MaterialPageRoute(builder: (_) => OrderDetailsScreen(
-          orderId: args['orderId'] ?? '',
-          orderType: args['orderType'] ?? 'fuel',
-        ));
+        return MaterialPageRoute(
+            builder: (_) => OrderDetailsScreen(
+                  orderId: args['orderId'] ?? '',
+                  orderType: args['orderType'] ?? 'fuel',
+                ));
 
       case '/payment-history':
       case '/hestoryPayments':
@@ -571,40 +579,99 @@ class AppRouter {
 
       case '/map':
         final args = settings.arguments as Map<String, dynamic>? ?? {};
-        final onLocationSelected = args['onLocationSelected'] as Function(LocationModel)?;
-        return MaterialPageRoute(builder: (_) => LocationPickerScreen(
-          onLocationSelected: onLocationSelected ?? (LocationModel location) {},
-        ));
+        final onLocationSelected =
+            args['onLocationSelected'] as Function(LocationModel)?;
+        return MaterialPageRoute(
+            builder: (_) => LocationPickerScreen(
+                  onLocationSelected:
+                      onLocationSelected ?? (LocationModel location) {},
+                ));
 
       default:
-        // ⚠️ أي صفحة غير معروفة تظهر صفحة الـ Splash أولاً
+        // ⚠️ صفحة 404 - ليس SplashScreen
         return MaterialPageRoute(
-          builder: (_) => SplashScreen(),
+          builder: (_) => Scaffold(
+            appBar: AppBar(
+              title: Text('الصفحة غير موجودة'),
+            ),
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.error_outline, size: 64, color: Colors.grey),
+                  SizedBox(height: 16),
+                  Text(
+                    '404',
+                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'الصفحة غير موجودة',
+                    style: TextStyle(fontSize: 18),
+                  ),
+                  SizedBox(height: 24),
+                  ElevatedButton(
+                    onPressed: () {
+                      navigatorKey.currentState!.pop();
+                    },
+                    child: Text('العودة'),
+                  ),
+                ],
+              ),
+            ),
+          ),
         );
     }
   }
 
+  // ... باقي الدوال كما هي بدون تغيير ...
   static Future<dynamic> navigateTo(String routeName, {Object? arguments}) {
-    return navigatorKey.currentState!.pushNamed(routeName, arguments: arguments);
+    return navigatorKey.currentState!
+        .pushNamed(routeName, arguments: arguments);
   }
 
-  static Future<dynamic> navigateAndReplace(String routeName, {Object? arguments}) {
-    return navigatorKey.currentState!.pushReplacementNamed(routeName, arguments: arguments);
+  static Future<dynamic> navigateAndReplace(String routeName,
+      {Object? arguments}) {
+    return navigatorKey.currentState!
+        .pushReplacementNamed(routeName, arguments: arguments);
   }
 
   static void goBack() {
-    navigatorKey.currentState!.pop();
+    if (navigatorKey.currentState!.canPop()) {
+      navigatorKey.currentState!.pop();
+    } else {
+      // إذا لم يكن هناك شاشات في المكدس، ننتقل للشاشة الرئيسية
+      navigateAndReplace('/home');
+    }
   }
 
-  // 🔔 دوال مساعدة للتنقل من الإشعارات
-  static Future<dynamic> navigateToOrderDetails(String orderId, {String orderType = 'fuel'}) {
+  // دوال إضافية لتحسين تجربة المستخدم
+  static Future<dynamic> popAndNavigateTo(String routeName,
+      {Object? arguments}) {
+    navigatorKey.currentState!.pop();
+    return navigateTo(routeName, arguments: arguments);
+  }
+
+  static void popUntilHome() {
+    navigatorKey.currentState!
+        .popUntil((route) => route.settings.name == '/home');
+  }
+
+  static void popUntilRoot() {
+    navigatorKey.currentState!.popUntil((route) => route.isFirst);
+  }
+
+  // ... باقي الدوال المساعدة كما هي ...
+  static Future<dynamic> navigateToOrderDetails(String orderId,
+      {String orderType = 'fuel'}) {
     return navigateTo('/order-details', arguments: {
       'orderId': orderId,
       'orderType': orderType,
     });
   }
 
-  static Future<dynamic> navigateToTrackOrder(String orderId, {String orderType = 'fuel'}) {
+  static Future<dynamic> navigateToTrackOrder(String orderId,
+      {String orderType = 'fuel'}) {
     return navigateTo('/track-order', arguments: {
       'orderId': orderId,
       'orderType': orderType,
@@ -634,15 +701,17 @@ class AppRouter {
     });
   }
 
-  static Future<dynamic> navigateToPaymentProof(FuelOrderModel order, Map<String, dynamic> paymentData) {
+  static Future<dynamic> navigateToPaymentProof(
+      FuelOrderModel order, Map<String, dynamic> paymentData) {
     return navigateTo('/payment-proof', arguments: {
       'order': order,
       'paymentData': paymentData,
     });
   }
 
-  // 🔔 دالة معالجة الإشعارات
-  static Future<void> handleNotificationNavigation(Map<String, dynamic> notificationData) async {
+  // ... دالة معالجة الإشعارات ...
+  static Future<void> handleNotificationNavigation(
+      Map<String, dynamic> notificationData) async {
     try {
       final screen = notificationData['screen']?.toString() ?? '';
       final orderId = notificationData['orderId']?.toString() ?? '';
@@ -706,7 +775,8 @@ class AppRouter {
       case 'PaymentReview':
         return orderId.isNotEmpty;
       case 'ChatScreen':
-        return orderId.isNotEmpty && data['chatId']?.toString()?.isNotEmpty == true;
+        return orderId.isNotEmpty &&
+            data['chatId']?.toString()?.isNotEmpty == true;
       case 'Notifications':
         return true;
       default:

@@ -1,7 +1,11 @@
-
 import 'package:customer/data/models/user_model.dart';
 import 'package:customer/data/repositories/auth_repository.dart';
 import 'package:flutter/foundation.dart';
+
+// 🔥 الإضافات الضرورية لتسجيل FCM Token
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:customer/core/services/api_service.dart';
+import 'package:customer/data/datasources/local_datasource.dart';
 
 class AuthProvider with ChangeNotifier {
   final AuthRepository _authRepository = AuthRepository();
@@ -29,7 +33,7 @@ class AuthProvider with ChangeNotifier {
     try {
       _isLoggedIn = await _authRepository.isLoggedIn();
       if (_isLoggedIn) {
-        await verifyToken();
+        await verifyToken(); // ← هنا سيتم إرسال FCM Token أيضًا
       }
     } catch (e) {
       _isLoggedIn = false;
@@ -39,6 +43,9 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  // ------------------------------------------------------------------------------------
+  // 🔥 login — بعد تسجيل الدخول يرسل FCM Token للسيرفر
+  // ------------------------------------------------------------------------------------
   Future<bool> login(String phone, String password) async {
     _isLoading = true;
     _error = '';
@@ -50,6 +57,10 @@ class AuthProvider with ChangeNotifier {
       _isLoggedIn = true;
       _error = '';
       notifyListeners();
+
+      // 🔥 إرسال FCM Token هنا
+      await _registerFcmAfterLogin();
+
       return true;
     } catch (e) {
       _isLoading = false;
@@ -71,6 +82,10 @@ class AuthProvider with ChangeNotifier {
       _isLoggedIn = true;
       _error = '';
       notifyListeners();
+
+      // 🔥 بعد التسجيل أيضًا يمكن تسجيل FCM Token
+      await _registerFcmAfterLogin();
+
       return true;
     } catch (e) {
       _isLoading = false;
@@ -157,6 +172,9 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  // ------------------------------------------------------------------------------------
+  // 🔥 verifyToken — عند استعادة الجلسة يتم تسجيل FCM Token أيضًا
+  // ------------------------------------------------------------------------------------
   Future<bool> verifyToken() async {
     _isLoading = true;
     notifyListeners();
@@ -167,6 +185,10 @@ class AuthProvider with ChangeNotifier {
       _isLoggedIn = true;
       _error = '';
       notifyListeners();
+
+      // 🔥 إرسال FCM Token بعد التحقق من الجلسة
+      await _registerFcmAfterLogin();
+
       return true;
     } catch (e) {
       _isLoading = false;
@@ -257,5 +279,36 @@ class AuthProvider with ChangeNotifier {
   void clearError() {
     _error = '';
     notifyListeners();
+  }
+
+  // ------------------------------------------------------------------------------------
+  // 🔥 دالة إرسال FCM Token بعد تسجيل الدخول أو بعد verifyToken
+  // ------------------------------------------------------------------------------------
+  Future<void> _registerFcmAfterLogin() async {
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
+
+      if (token != null) {
+        print("🔥 تسجيل FCM Token بعد تسجيل الدخول: $token");
+
+        await ApiService().post(
+          '/notifications/register-fcm',
+          data: {'token': token},
+        );
+
+        // حفظه محلياً
+        await LocalDataSource().setString('fcm_token', token);
+        await LocalDataSource().setString(
+          'fcm_token_saved_at',
+          DateTime.now().toIso8601String(),
+        );
+
+        print("✅ تم حفظ FCM Token بنجاح");
+      } else {
+        print("⚠️ لا يوجد FCM Token");
+      }
+    } catch (e) {
+      print("❌ فشل إرسال FCM Token: $e");
+    }
   }
 }

@@ -26,9 +26,47 @@
     },
     {
       "client_info": {
+        "mobilesdk_app_id": "1:843078322062:android:10f0e3da84fc0d78b686df",
+        "android_client_info": {
+          "package_name": "com.example.admin_panel_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCBv4UoP6mT2XGsXd3cT9wULDpP-PX7YGA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:843078322062:android:88759a95945e73b1b686df",
         "android_client_info": {
           "package_name": "com.example.customer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCBv4UoP6mT2XGsXd3cT9wULDpP-PX7YGA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:843078322062:android:b7dc2e84933591f2b686df",
+        "android_client_info": {
+          "package_name": "com.example.delivery_app"
         }
       },
       "oauth_client": [],

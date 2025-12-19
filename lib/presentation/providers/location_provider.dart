@@ -2,7 +2,6 @@
 
 import 'dart:async';
 
-
 import 'package:customer/data/models/location_model.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
@@ -17,7 +16,8 @@ class LocationProvider with ChangeNotifier {
   LocationPermission _locationPermission = LocationPermission.denied;
 
   LocationModel? get currentLocation => _currentLocation;
-  List<LocationModel> get recentLocations => List.unmodifiable(_recentLocations);
+  List<LocationModel> get recentLocations =>
+      List.unmodifiable(_recentLocations);
   bool get isLoading => _isLoading;
   String get error => _error;
   bool get locationServiceEnabled => _locationServiceEnabled;
@@ -30,7 +30,7 @@ class LocationProvider with ChangeNotifier {
 
   Future<void> initializeLocation() async {
     if (_isLoading) return;
-    
+
     _isLoading = true;
     _error = '';
     _safeNotifyListeners();
@@ -49,15 +49,13 @@ class LocationProvider with ChangeNotifier {
       await _checkAndRequestPermission();
 
       // الخطوة 3: إذا الصلاحيات ممنوحة، احصل على الموقع
-      if (_locationPermission == LocationPermission.whileInUse || 
-          _locationPermission == LocationPermission.always) {
+      if (_locationPermission == LocationPermission.whileInUse) {
         await getCurrentLocation();
       } else {
         _isLoading = false;
         _error = 'صلاحيات الموقع مطلوبة لتحديد موقعك.';
         _safeNotifyListeners();
       }
-      
     } catch (e) {
       _isLoading = false;
       _error = 'خطأ في الحصول على الموقع: $e';
@@ -68,28 +66,28 @@ class LocationProvider with ChangeNotifier {
   Future<void> _checkAndRequestPermission() async {
     // التحقق من الصلاحيات الحالية
     _locationPermission = await Geolocator.checkPermission();
-    
+
     if (_locationPermission == LocationPermission.denied) {
       // طلب الصلاحيات للمرة الأولى
       _locationPermission = await Geolocator.requestPermission();
       _safeNotifyListeners();
     }
-    
+
     if (_locationPermission == LocationPermission.deniedForever) {
-      _error = 'تم رفض صلاحيات الموقع بشكل دائم. يرجى تفعيلها من إعدادات الجهاز.';
+      _error =
+          'تم رفض صلاحيات الموقع بشكل دائم. يرجى تفعيلها من إعدادات الجهاز.';
       _safeNotifyListeners();
       return;
     }
-    
-    if (_locationPermission == LocationPermission.whileInUse || 
-        _locationPermission == LocationPermission.always) {
+
+    if (_locationPermission == LocationPermission.whileInUse) {
       _error = ''; // مسح أي أخطاء سابقة إذا منحت الصلاحيات
     }
   }
 
   Future<void> getCurrentLocation() async {
     if (_isLoading) return;
-    
+
     _isLoading = true;
     _error = '';
     _safeNotifyListeners();
@@ -130,10 +128,9 @@ class LocationProvider with ChangeNotifier {
 
       _currentLocation = newLocation;
       _addToRecentLocations(newLocation);
-      
+
       _isLoading = false;
       _safeNotifyListeners();
-      
     } on TimeoutException {
       _isLoading = false;
       _error = 'انتهت مهلة الحصول على الموقع. يرجى المحاولة مرة أخرى.';
@@ -150,16 +147,19 @@ class LocationProvider with ChangeNotifier {
     for (int attempt = 1; attempt <= maxRetries; attempt++) {
       try {
         await getCurrentLocation();
-        
+
         // إذا نجح وكان الموقع في السعودية، توقف
-        if (_currentLocation != null && _isLocationInSaudiArabia(_currentLocation!.lat, _currentLocation!.lng)) {
+        if (_currentLocation != null &&
+            _isLocationInSaudiArabia(
+                _currentLocation!.lat, _currentLocation!.lng)) {
           return;
         }
-        
+
         // إذا لم يكن في السعودية، حاول مرة أخرى
         if (attempt < maxRetries) {
           await Future.delayed(const Duration(seconds: 2));
-          _error = 'جاري إعادة المحاولة لتحديد الموقع في السعودية... ($attempt/$maxRetries)';
+          _error =
+              'جاري إعادة المحاولة لتحديد الموقع في السعودية... ($attempt/$maxRetries)';
           _safeNotifyListeners();
         }
       } catch (e) {
@@ -174,11 +174,11 @@ class LocationProvider with ChangeNotifier {
   // ✅ التحقق من أن الموقع في السعودية
   bool _isLocationInSaudiArabia(double lat, double lng) {
     // الإحداثيات التقريبية للمملكة العربية السعودية
-    const double minLat = 16.0;   // أقصى جنوب
-    const double maxLat = 32.0;   // أقصى شمال
-    const double minLng = 34.0;   // أقصى غرب
-    const double maxLng = 55.0;   // أقصى شرق
-    
+    const double minLat = 16.0; // أقصى جنوب
+    const double maxLat = 32.0; // أقصى شمال
+    const double minLng = 34.0; // أقصى غرب
+    const double maxLng = 55.0; // أقصى شرق
+
     return lat >= minLat && lat <= maxLat && lng >= minLng && lng <= maxLng;
   }
 
@@ -186,8 +186,7 @@ class LocationProvider with ChangeNotifier {
   Future<bool> requestLocationPermission() async {
     try {
       await _checkAndRequestPermission();
-      return _locationPermission == LocationPermission.whileInUse || 
-             _locationPermission == LocationPermission.always;
+      return _locationPermission == LocationPermission.whileInUse;
     } catch (e) {
       _error = 'خطأ في طلب صلاحيات الموقع: $e';
       _safeNotifyListeners();
@@ -198,8 +197,7 @@ class LocationProvider with ChangeNotifier {
   // ✅ التحديث النهائي للإصدار 14.0.2
   Stream<Position> getLocationStream() {
     try {
-      if (_locationPermission != LocationPermission.whileInUse &&
-          _locationPermission != LocationPermission.always) {
+      if (_locationPermission != LocationPermission.whileInUse) {
         throw Exception('صلاحيات الموقع غير ممنوحة');
       }
 
@@ -218,7 +216,6 @@ class LocationProvider with ChangeNotifier {
         _safeNotifyListeners();
         throw error;
       });
-      
     } catch (e) {
       _error = 'تعذر بدء تتبع الموقع: $e';
       _safeNotifyListeners();
@@ -265,7 +262,8 @@ class LocationProvider with ChangeNotifier {
   Future<void> getLastKnownPosition() async {
     try {
       final Position? position = await Geolocator.getLastKnownPosition();
-      if (position != null && _isLocationInSaudiArabia(position.latitude, position.longitude)) {
+      if (position != null &&
+          _isLocationInSaudiArabia(position.latitude, position.longitude)) {
         final List<Placemark> placemarks = await placemarkFromCoordinates(
           position.latitude,
           position.longitude,
@@ -293,7 +291,7 @@ class LocationProvider with ChangeNotifier {
 
   Future<LocationModel> getLocationFromAddress(String address) async {
     if (_isLoading) throw Exception('عملية جارية بالفعل');
-    
+
     _isLoading = true;
     _error = '';
     _safeNotifyListeners();
@@ -306,7 +304,7 @@ class LocationProvider with ChangeNotifier {
       }
 
       final Location location = locations.first;
-      
+
       // ✅ التحقق من أن الموقع في السعودية
       if (!_isLocationInSaudiArabia(location.latitude, location.longitude)) {
         throw 'العنوان المطلوب خارج المملكة العربية السعودية';
@@ -334,9 +332,8 @@ class LocationProvider with ChangeNotifier {
       _addToRecentLocations(locationModel);
       _isLoading = false;
       _safeNotifyListeners();
-      
+
       return locationModel;
-      
     } catch (e) {
       _isLoading = false;
       _error = 'خطأ في الحصول على الإحداثيات: $e';
@@ -347,30 +344,37 @@ class LocationProvider with ChangeNotifier {
 
   String _buildAddress(Placemark placemark) {
     final List<String> addressParts = [];
-    
-    if (placemark.street?.isNotEmpty == true) addressParts.add(placemark.street!);
-    if (placemark.subLocality?.isNotEmpty == true) addressParts.add(placemark.subLocality!);
-    if (placemark.locality?.isNotEmpty == true) addressParts.add(placemark.locality!);
-    if (placemark.administrativeArea?.isNotEmpty == true) addressParts.add(placemark.administrativeArea!);
-    if (placemark.country?.isNotEmpty == true) addressParts.add(placemark.country!);
 
-    return addressParts.isNotEmpty ? addressParts.join(', ') : 'عنوان غير معروف';
+    if (placemark.street?.isNotEmpty == true)
+      addressParts.add(placemark.street!);
+    if (placemark.subLocality?.isNotEmpty == true)
+      addressParts.add(placemark.subLocality!);
+    if (placemark.locality?.isNotEmpty == true)
+      addressParts.add(placemark.locality!);
+    if (placemark.administrativeArea?.isNotEmpty == true)
+      addressParts.add(placemark.administrativeArea!);
+    if (placemark.country?.isNotEmpty == true)
+      addressParts.add(placemark.country!);
+
+    return addressParts.isNotEmpty
+        ? addressParts.join(', ')
+        : 'عنوان غير معروف';
   }
 
   // ✅ إضافة دالة _addToRecentLocations هنا
   void _addToRecentLocations(LocationModel location) {
     // إزالة إذا كان موجوداً مسبقاً
-    _recentLocations.removeWhere((loc) => 
-      loc.lat == location.lat && loc.lng == location.lng);
-    
+    _recentLocations.removeWhere(
+        (loc) => loc.lat == location.lat && loc.lng == location.lng);
+
     // إضافة في البداية
     _recentLocations.insert(0, location);
-    
+
     // الاحتفاظ بـ 10 مواقع فقط
     if (_recentLocations.length > 10) {
       _recentLocations = _recentLocations.sublist(0, 10);
     }
-    
+
     _safeNotifyListeners();
   }
 
@@ -431,8 +435,7 @@ class LocationProvider with ChangeNotifier {
       if (!_locationServiceEnabled) return false;
 
       await _checkAndRequestPermission();
-      return _locationPermission == LocationPermission.whileInUse || 
-             _locationPermission == LocationPermission.always;
+      return _locationPermission == LocationPermission.whileInUse;
     } catch (e) {
       return false;
     }

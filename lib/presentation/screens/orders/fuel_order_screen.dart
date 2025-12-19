@@ -1424,7 +1424,8 @@ class _FuelOrderScreenState extends State<FuelOrderScreen> {
               duration: Duration(seconds: 3),
             ),
           );
-          Navigator.pop(context);
+         Navigator.pushReplacementNamed(context, '/fuel-orders');
+
         } else if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(

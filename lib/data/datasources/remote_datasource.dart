@@ -4,10 +4,11 @@ import './local_datasource.dart';
 
 class RemoteDataSource {
   final LocalDataSource _localDataSource = LocalDataSource();
-  static const String baseUrl = 'http://192.168.8.26:6016/api';
+  static const String baseUrl =
+      'https://back-end-2222222222222222222.onrender.com/api';
 
   var dio; // Change to your backend URL
-  
+
   Future<Map<String, dynamic>> get(
     String endpoint, {
     Map<String, dynamic>? queryParams,
@@ -31,9 +32,6 @@ class RemoteDataSource {
       throw Exception('Network error: $e');
     }
   }
-
-
-  
 
   Future<Map<String, dynamic>> post(
     String endpoint,
@@ -167,8 +165,6 @@ class RemoteDataSource {
   Future<void> clearToken() async {
     await _localDataSource.clearToken();
   }
-  
-
 
   // File upload method
   Future<Map<String, dynamic>> uploadFile(
@@ -182,7 +178,7 @@ class RemoteDataSource {
       final uri = Uri.parse('$baseUrl$endpoint');
 
       var request = http.MultipartRequest('POST', uri);
-      
+
       // Add file
       request.files.add(http.MultipartFile.fromBytes(
         'file',

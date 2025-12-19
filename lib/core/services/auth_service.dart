@@ -474,7 +474,7 @@ class AuthService {
     _logger.i('🔍 حالة المصادقة بعد المزامنة:');
     _logger.i('   - Token موجود: ${token != null && token.isNotEmpty}');
     _logger.i('   - المستخدم في الذاكرة: $hasUser');
-    _logger.i('   - User ID: ${_currentUser?.id}');
+    _logger.i('   - User ID: ${_currentUser?.id ?? "غير موجود"}'); // ✅ تصحيح هنا
     
     return token != null && token.isNotEmpty && hasUser;
   } catch (e) {
@@ -482,6 +482,7 @@ class AuthService {
     return false;
   }
 }
+
 
   // 🔥 دالة لإعادة تحميل حالة المستخدم
   Future<void> reloadUser() async {
@@ -597,6 +598,35 @@ class AuthService {
     }
   }
 
+  Future<Map<String, dynamic>?> getCurrentUser() async {
+  try {
+    // احصل على بيانات المستخدم من التخزين المحلي
+    final userData = await _storageService.getString(AppConstants.userKey);
+    if (userData != null) {
+      return json.decode(userData);
+    }
+    
+    // أو استخدم _currentUser الموجود في الذاكرة
+    if (_currentUser != null) {
+      return _currentUser!.toJson();
+    }
+    
+    return null;
+  } catch (e) {
+    print('❌ خطأ في الحصول على المستخدم الحالي: $e');
+    return null;
+  }
+}
+
+  Future<String?> getCurrentUserId() async {
+  final user = await getCurrentUser();
+  if (user != null) {
+    return user['id']?.toString() ?? 
+           user['_id']?.toString() ?? 
+           _currentUser?.id;
+  }
+  return _currentUser?.id;
+}
   Future<void> resendVerification(String phone) async {
     try {
       await _apiService.post(

@@ -9,6 +9,7 @@ import 'package:equatable/equatable.dart';
 
 // Events
 abstract class NotificationEvent extends Equatable {
+  
   const NotificationEvent();
 }
 
@@ -24,6 +25,7 @@ class LoadNotifications extends NotificationEvent {
     this.type,
     this.read,
   });
+  
 
   @override
   List<Object?> get props => [page, limit, type, read];
@@ -71,9 +73,19 @@ class CheckPendingNotifications extends NotificationEvent {
   List<Object> get props => [];
 }
 
+
 // States
 abstract class NotificationState extends Equatable {
   const NotificationState();
+}
+
+class NotificationsLoaded extends NotificationState {
+  final List<AppNotification> notifications;
+  
+  const NotificationsLoaded(this.notifications);
+  
+  @override
+  List<Object?> get props => [notifications];
 }
 
 class NotificationInitial extends NotificationState {
@@ -245,74 +257,127 @@ class NotificationBloc extends Bloc<NotificationEvent, NotificationState> {
     print('=== انتهاء الفحص ===');
   }
 
-  Future<void> _onLoadNotifications(
-    LoadNotifications event,
-    Emitter<NotificationState> emit,
-  ) async {
-    try {
-      // استخدام التحقق المحسن من المصادقة
-      final isAuthenticated = await _authService.validateAuthState();
+ Future<void> _onLoadNotifications(
+  LoadNotifications event,
+  Emitter<NotificationState> emit,
+) async {
+  try {
+    // فحص حالة المصادقة
+    print('🔐 التحقق من حالة المصادقة...');
+    final isAuthenticated = await _authService.validateAuthState();
+    
+    if (!isAuthenticated) {
+      print('❌ المستخدم غير مسجل دخول');
+      emit(NotificationError('يجب تسجيل الدخول أولاً للوصول إلى الإشعارات'));
+      return;
+    }
+
+    if (event.page == 1) {
+      emit(NotificationLoading());
+    }
+
+    final queryParams = {
+      'page': event.page.toString(),
+      'limit': event.limit.toString(),
+      if (event.type != null) 'type': event.type!,
+      if (event.read != null) 'read': event.read.toString(),
+    };
+
+    print('🌐 جلب الإشعارات من: /notifications/my-notifications');
+    print('📋 معاملات البحث: $queryParams');
+
+    final response = await _remoteDataSource.get(
+      '/notifications/my-notifications',
+      queryParams: queryParams,
+    );
+
+    print('📡 استجابة السيرفر: ${response['success']}');
+    
+    if (response['success'] == true) {
+      final data = response['data'];
+      print('📊 البيانات المستلمة: $data');
+      print('📊 نوع البيانات: ${data.runtimeType}');
       
-      if (!isAuthenticated) {
-        // 🔥 محاولة إعادة تحميل المستخدم أولاً
-        await _authService.reloadUser();
-        
-        // التحقق مرة أخرى بعد إعادة التحميل
-        final retryAuth = await _authService.validateAuthState();
-        if (!retryAuth) {
-          emit(NotificationError('يجب تسجيل الدخول أولاً للوصول إلى الإشعارات'));
-          return;
+      // 🔥 **التصحيح: الباك إند قد يرجع البيانات بعدة أشكال**
+      List<dynamic> notificationsData = [];
+      
+      if (data is List) {
+        print('✅ البيانات هي List مباشرة');
+        notificationsData = data;
+      } else if (data is Map && data.containsKey('notifications')) {
+        print('✅ البيانات تحتوي على مفتاح notifications');
+        notificationsData = data['notifications'] ?? [];
+      } else if (data is Map && data.containsKey('data')) {
+        print('✅ البيانات تحتوي على مفتاح data');
+        notificationsData = data['data'] ?? [];
+      } else if (data is Map && data.isNotEmpty) {
+        print('✅ البيانات هي Map بدون مفتاح محدد - قد تكون List داخلي');
+        // حاول البحث عن أي قائمة في البيانات
+        for (var key in data.keys) {
+          if (data[key] is List) {
+            notificationsData = data[key];
+            print('✅ وجدت List في مفتاح: $key');
+            break;
+          }
         }
       }
-
-      // باقي الكود يبقى كما هو...
-      if (event.page == 1) {
-        emit(NotificationLoading());
+      
+      print('📊 عدد الإشعارات المستلمة: ${notificationsData.length}');
+      
+      if (notificationsData.isNotEmpty) {
+        print('🎯 أول إشعار: ${notificationsData[0]}');
       }
-
-      final queryParams = {
-        'page': event.page.toString(),
-        'limit': event.limit.toString(),
-        if (event.type != null) 'type': event.type!,
-        if (event.read != null) 'read': event.read.toString(),
-      };
-
-      final response = await _remoteDataSource.get(
-        '/notifications/my-notifications',
-        queryParams: queryParams,
-      );
-
-      if (response['success'] == true) {
-        final data = response['data'];
-        final notificationsData = data['notifications'] as List<dynamic>;
-        
-        final notifications = notificationsData
-            .map((json) => AppNotification.fromJson(json))
-            .toList();
-
-        final currentPage = data['pagination']['page'] ?? event.page;
-        final totalPages = data['pagination']['pages'] ?? 1;
-        final totalCount = data['pagination']['total'] ?? notifications.length;
-        final hasReachedMax = currentPage >= totalPages;
-
-        emit(NotificationLoaded(
-          notifications: notifications,
-          currentPage: currentPage,
-          totalPages: totalPages,
-          totalCount: totalCount,
-          hasReachedMax: hasReachedMax,
-        ));
-
-        print('✅ تم تحميل ${notifications.length} إشعار - الصفحة $currentPage من $totalPages');
-      } else {
-        emit(NotificationError(response['message'] ?? 'فشل في تحميل الإشعارات'));
+      
+      // تحويل البيانات
+      final List<AppNotification> notifications = [];
+      
+      for (var i = 0; i < notificationsData.length; i++) {
+        try {
+          print('\n=== تحويل الإشعار $i ===');
+          final notification = AppNotification.fromJson(notificationsData[i]);
+          notifications.add(notification);
+          print('✅ تم تحويل الإشعار $i بنجاح');
+        } catch (e) {
+          print('❌ خطأ في تحويل الإشعار $i: $e');
+          print('❌ بيانات الإشعار المعطوبة: ${notificationsData[i]}');
+          // تخطي هذا الإشعار واستمر
+        }
       }
-    } catch (e) {
-      print('❌ خطأ في تحميل الإشعارات: $e');
-      emit(NotificationError('❌ خطأ في تحميل الإشعارات: ${e.toString()}'));
+      
+      print('✅ تم تحويل ${notifications.length} إشعار بنجاح من أصل ${notificationsData.length}');
+      
+      // استخراج معلومات الصفحة
+      int currentPage = event.page;
+      int totalPages = 1;
+      int totalCount = notifications.length;
+      
+      if (data is Map) {
+        currentPage = data['pagination']?['page'] ?? data['page'] ?? event.page;
+        totalPages = data['pagination']?['pages'] ?? data['totalPages'] ?? 1;
+        totalCount = data['pagination']?['total'] ?? data['total'] ?? notifications.length;
+      }
+      
+      final hasReachedMax = currentPage >= totalPages || notifications.length < event.limit;
+      
+      emit(NotificationLoaded(
+        notifications: notifications,
+        currentPage: currentPage,
+        totalPages: totalPages,
+        totalCount: totalCount,
+        hasReachedMax: hasReachedMax,
+      ));
+
+      print('✅ تم تحميل ${notifications.length} إشعار - الصفحة $currentPage من $totalPages');
+    } else {
+      print('❌ فشل في جلب الإشعارات: ${response['message']}');
+      emit(NotificationError(response['message'] ?? 'فشل في تحميل الإشعارات'));
     }
+  } catch (e) {
+    print('❌ خطأ في تحميل الإشعارات: $e');
+    print('❌ نوع الخطأ: ${e.runtimeType}');
+    emit(NotificationError('❌ خطأ في تحميل الإشعارات: ${e.toString()}'));
   }
-
+}
   Future<void> _onMarkAsRead(
     MarkAsRead event,
     Emitter<NotificationState> emit,
