@@ -46,9 +46,11 @@ class UserModel {
       phone: json['phone']?.toString() ?? '',
       password: json['password']?.toString() ?? '',
       isVerified: json['isVerified'] ?? false,
-      profileImage: json['profileImage']?.toString() ?? 'https://c.top4top.io/p_3613ezehd1.png',
+      profileImage: json['profileImage']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
-      location: json['location'] != null ? LocationModel.fromJson(json['location']) : null,
+      location: json['location'] != null
+          ? LocationModel.fromJson(json['location'])
+          : null,
       addresses: json['addresses'] != null
           ? List<String>.from(json['addresses'].map((x) => x.toString()))
           : [],
@@ -57,7 +59,9 @@ class UserModel {
           : [],
       addedBy: json['addedBy']?.toString(),
       isActive: json['isActive'] ?? true,
-      lastLogin: json['lastLogin'] != null ? DateTime.tryParse(json['lastLogin']) : null,
+      lastLogin: json['lastLogin'] != null
+          ? DateTime.tryParse(json['lastLogin'])
+          : null,
       fcmToken: json['fcmToken']?.toString() ?? '',
       completeProfile: json['completeProfile']?.toString(),
       createdAt: json['createdAt'] != null

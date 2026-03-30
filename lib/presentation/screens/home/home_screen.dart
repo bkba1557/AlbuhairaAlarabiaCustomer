@@ -30,13 +30,17 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _loadInitialData();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadInitialData();
+    });
   }
 
   void _loadInitialData() {
-    final productProvider = Provider.of<ProductProvider>(context, listen: false);
+    final productProvider =
+        Provider.of<ProductProvider>(context, listen: false);
     final orderProvider = Provider.of<OrderProvider>(context, listen: false);
-    
+
     productProvider.loadProducts();
     orderProvider.loadFuelOrders();
   }
@@ -47,48 +51,58 @@ class _HomeScreenState extends State<HomeScreen> {
     final authProvider = Provider.of<AuthProvider>(context);
 
     return Directionality(
-      textDirection: languageProvider.textDirection,
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        appBar: AppBar(
-          title: Text(
-            languageProvider.translate('app_name'),
-            style: GoogleFonts.cairo(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-            ),
-          ),
+        textDirection: languageProvider.textDirection,
+        child: Scaffold(
           backgroundColor: Colors.black,
-          elevation: 0,
-          automaticallyImplyLeading: false,
-          actions: [
-            // أيقونة تغيير اللغة
-            _buildLanguageButton(languageProvider),
-            SizedBox(width: 8),
-            
-            // أيقونة الإشعارات
-            _buildNotificationButton(context),
-            SizedBox(width: 16),
-          ],
-        ),
-        body: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Colors.black,
-                Color(0xFF1a1a1a),
-                Colors.black,
-              ],
+
+          // 🔥 يخلي الـ AppBar يدخل تحت الـ Status Bar
+          extendBodyBehindAppBar: false,
+
+          appBar: AppBar(
+            backgroundColor: Colors.transparent, // 🔥 شفاف
+            elevation: 0,
+            automaticallyImplyLeading: false,
+
+            title: Text(
+              languageProvider.translate('app_name'),
+              style: GoogleFonts.cairo(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
+            ),
+
+            actions: [
+              _buildLanguageButton(languageProvider),
+              const SizedBox(width: 8),
+              _buildNotificationButton(context),
+              const SizedBox(width: 16),
+            ],
+          ),
+
+          body: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.black,
+                  Color(0xFF1A1A1A),
+                  Colors.black,
+                ],
+              ),
+            ),
+
+            // 🔥 مهم جدًا علشان المحتوى ما يدخلش تحت الـ Status Bar
+            child: SafeArea(
+              top: false,
+              bottom: false,
+              child: _screens[_currentIndex],
             ),
           ),
-          child: _screens[_currentIndex],
-        ),
-        bottomNavigationBar: _buildBottomNavigationBar(languageProvider),
-      ),
-    );
+
+          bottomNavigationBar: _buildBottomNavigationBar(languageProvider),
+        ));
   }
 
   Widget _buildLanguageButton(LanguageProvider languageProvider) {
@@ -114,91 +128,97 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildNotificationButton(BuildContext context) {
-  return Consumer<NotificationProvider>(
-    builder: (context, notificationProvider, child) {
-      return Stack(
-        children: [
-          Container(
-            margin: EdgeInsets.only(right: 8),
-            decoration: BoxDecoration(
-              color: Colors.black.withOpacity(0.3),
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white.withOpacity(0.1)),
-            ),
-            child: IconButton(
-              icon: Icon(
-                notificationProvider.isMuted ? Icons.notifications_off : Icons.notifications,
-                color: Colors.white,
+    return Consumer<NotificationProvider>(
+      builder: (context, notificationProvider, child) {
+        return Stack(
+          children: [
+            Container(
+              margin: EdgeInsets.only(right: 8),
+              decoration: BoxDecoration(
+                color: Colors.black.withOpacity(0.3),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white.withOpacity(0.1)),
               ),
-              onPressed: () {
-                Navigator.pushNamed(context, '/notifications');
-              },
-              onLongPress: () {
-                // تبديل كتم الإشعارات بالضغط الطويل
-                notificationProvider.toggleMute();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      notificationProvider.isMuted 
-                          ? 'تم كتم الإشعارات 🔕' 
-                          : 'تم تفعيل الإشعارات 🔔',
+              child: IconButton(
+                icon: Icon(
+                  notificationProvider.isMuted
+                      ? Icons.notifications_off
+                      : Icons.notifications,
+                  color: Colors.white,
+                ),
+                onPressed: () {
+                  Navigator.pushNamed(context, '/notifications');
+                },
+                onLongPress: () {
+                  // تبديل كتم الإشعارات بالضغط الطويل
+                  notificationProvider.toggleMute();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        notificationProvider.isMuted
+                            ? 'تم كتم الإشعارات 🔕'
+                            : 'تم تفعيل الإشعارات 🔔',
+                        textAlign: TextAlign.center,
+                      ),
+                      backgroundColor: notificationProvider.isMuted
+                          ? Colors.orange
+                          : Colors.green,
+                      duration: Duration(seconds: 1),
+                    ),
+                  );
+                },
+              ),
+            ),
+            if (notificationProvider.unreadCount > 0)
+              Positioned(
+                right: 4,
+                top: 8,
+                child: Container(
+                  padding: EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.red,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.white, width: 1.5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.red.withOpacity(0.5),
+                        blurRadius: 4,
+                        spreadRadius: 1,
+                      ),
+                    ],
+                  ),
+                  constraints: BoxConstraints(
+                    minWidth: 20,
+                    minHeight: 20,
+                  ),
+                  child: AnimatedSwitcher(
+                    duration: Duration(milliseconds: 300),
+                    transitionBuilder: (child, animation) {
+                      return ScaleTransition(
+                        scale: animation,
+                        child: child,
+                      );
+                    },
+                    child: Text(
+                      notificationProvider.unreadCount > 99
+                          ? '99+'
+                          : '${notificationProvider.unreadCount}',
+                      key: ValueKey(notificationProvider.unreadCount),
+                      style: GoogleFonts.cairo(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
                       textAlign: TextAlign.center,
                     ),
-                    backgroundColor: notificationProvider.isMuted ? Colors.orange : Colors.green,
-                    duration: Duration(seconds: 1),
-                  ),
-                );
-              },
-            ),
-          ),
-          if (notificationProvider.unreadCount > 0)
-            Positioned(
-              right: 4,
-              top: 8,
-              child: Container(
-                padding: EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: Colors.red,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.white, width: 1.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.red.withOpacity(0.5),
-                      blurRadius: 4,
-                      spreadRadius: 1,
-                    ),
-                  ],
-                ),
-                constraints: BoxConstraints(
-                  minWidth: 20,
-                  minHeight: 20,
-                ),
-                child: AnimatedSwitcher(
-                  duration: Duration(milliseconds: 300),
-                  transitionBuilder: (child, animation) {
-                    return ScaleTransition(
-                      scale: animation,
-                      child: child,
-                    );
-                  },
-                  child: Text(
-                    notificationProvider.unreadCount > 99 ? '99+' : '${notificationProvider.unreadCount}',
-                    key: ValueKey(notificationProvider.unreadCount),
-                    style: GoogleFonts.cairo(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    textAlign: TextAlign.center,
                   ),
                 ),
               ),
-            ),
-        ],
-      );
-    },
-  );
-}
+          ],
+        );
+      },
+    );
+  }
 
   Widget _buildBottomNavigationBar(LanguageProvider languageProvider) {
     return Container(
@@ -254,22 +274,22 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: _currentIndex == 0 
-                      ? LinearGradient(
-                          colors: [
-                            Color(0xFF64B5F6),
-                            Color(0xFF42A5F5),
-                          ],
-                        )
-                      : null,
+                    gradient: _currentIndex == 0
+                        ? LinearGradient(
+                            colors: [
+                              Color(0xFF64B5F6),
+                              Color(0xFF42A5F5),
+                            ],
+                          )
+                        : null,
                     border: Border.all(
-                      color: _currentIndex == 0 
-                        ? Colors.blue.withOpacity(0.5)
-                        : Colors.transparent,
+                      color: _currentIndex == 0
+                          ? Colors.blue.withOpacity(0.5)
+                          : Colors.transparent,
                     ),
                   ),
                   child: Icon(
-                    Icons.dashboard, 
+                    Icons.dashboard,
                     size: 22,
                     color: _currentIndex == 0 ? Colors.white : Colors.white54,
                   ),
@@ -281,22 +301,22 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: _currentIndex == 1 
-                      ? LinearGradient(
-                          colors: [
-                            Color(0xFF81C784),
-                            Color(0xFF66BB6A),
-                          ],
-                        )
-                      : null,
+                    gradient: _currentIndex == 1
+                        ? LinearGradient(
+                            colors: [
+                              Color(0xFF81C784),
+                              Color(0xFF66BB6A),
+                            ],
+                          )
+                        : null,
                     border: Border.all(
-                      color: _currentIndex == 1 
-                        ? Colors.green.withOpacity(0.5)
-                        : Colors.transparent,
+                      color: _currentIndex == 1
+                          ? Colors.green.withOpacity(0.5)
+                          : Colors.transparent,
                     ),
                   ),
                   child: Icon(
-                    Icons.local_gas_station, 
+                    Icons.local_gas_station,
                     size: 22,
                     color: _currentIndex == 1 ? Colors.white : Colors.white54,
                   ),
@@ -308,22 +328,22 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: _currentIndex == 2 
-                      ? LinearGradient(
-                          colors: [
-                            Color(0xFFFFB74D),
-                            Color(0xFFFFA726),
-                          ],
-                        )
-                      : null,
+                    gradient: _currentIndex == 2
+                        ? LinearGradient(
+                            colors: [
+                              Color(0xFFFFB74D),
+                              Color(0xFFFFA726),
+                            ],
+                          )
+                        : null,
                     border: Border.all(
-                      color: _currentIndex == 2 
-                        ? Colors.orange.withOpacity(0.5)
-                        : Colors.transparent,
+                      color: _currentIndex == 2
+                          ? Colors.orange.withOpacity(0.5)
+                          : Colors.transparent,
                     ),
                   ),
                   child: Icon(
-                    Icons.list_alt, 
+                    Icons.list_alt,
                     size: 22,
                     color: _currentIndex == 2 ? Colors.white : Colors.white54,
                   ),
@@ -335,22 +355,22 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: _currentIndex == 3 
-                      ? LinearGradient(
-                          colors: [
-                            Color(0xFFBA68C8),
-                            Color(0xFFAB47BC),
-                          ],
-                        )
-                      : null,
+                    gradient: _currentIndex == 3
+                        ? LinearGradient(
+                            colors: [
+                              Color(0xFFBA68C8),
+                              Color(0xFFAB47BC),
+                            ],
+                          )
+                        : null,
                     border: Border.all(
-                      color: _currentIndex == 3 
-                        ? Colors.purple.withOpacity(0.5)
-                        : Colors.transparent,
+                      color: _currentIndex == 3
+                          ? Colors.purple.withOpacity(0.5)
+                          : Colors.transparent,
                     ),
                   ),
                   child: Icon(
-                    Icons.person, 
+                    Icons.person,
                     size: 22,
                     color: _currentIndex == 3 ? Colors.white : Colors.white54,
                   ),
@@ -364,7 +384,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showLanguageDialog(BuildContext context, LanguageProvider languageProvider) {
+  void _showLanguageDialog(
+      BuildContext context, LanguageProvider languageProvider) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -419,15 +440,15 @@ class LanguageSelectionDialog extends StatelessWidget {
               ],
             ),
           ),
-          
           ListView.builder(
             shrinkWrap: true,
             physics: NeverScrollableScrollPhysics(),
             itemCount: languages.length,
             itemBuilder: (context, index) {
               final lang = languages[index];
-              final isSelected = languageProvider.locale.languageCode == lang['code'];
-              
+              final isSelected =
+                  languageProvider.locale.languageCode == lang['code'];
+
               return ListTile(
                 onTap: () {
                   languageProvider.changeLanguage(lang['locale']);
@@ -438,7 +459,7 @@ class LanguageSelectionDialog extends StatelessWidget {
                   height: 40,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isSelected 
+                    color: isSelected
                         ? Color(0xFF64B5F6).withOpacity(0.2)
                         : Colors.grey.withOpacity(0.1),
                   ),
@@ -453,7 +474,8 @@ class LanguageSelectionDialog extends StatelessWidget {
                   lang['name'],
                   style: GoogleFonts.cairo(
                     color: isSelected ? Color(0xFF64B5F6) : Colors.white,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                    fontWeight:
+                        isSelected ? FontWeight.bold : FontWeight.normal,
                   ),
                 ),
                 trailing: isSelected
@@ -462,7 +484,6 @@ class LanguageSelectionDialog extends StatelessWidget {
               );
             },
           ),
-          
           SizedBox(height: 20),
         ],
       ),
@@ -546,14 +567,16 @@ class DashboardScreen extends StatelessWidget {
           SizedBox(height: 25),
 
           // Recent Fuel Orders
-          _buildRecentFuelOrdersSection(orderProvider, languageProvider, context),
+          _buildRecentFuelOrdersSection(
+              orderProvider, languageProvider, context),
           SizedBox(height: 20),
         ],
       ),
     );
   }
 
-  Widget _buildWelcomeSection(AuthProvider authProvider, LanguageProvider languageProvider) {
+  Widget _buildWelcomeSection(
+      AuthProvider authProvider, LanguageProvider languageProvider) {
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -603,10 +626,25 @@ class DashboardScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              child: CircleAvatar(
-                radius: 30,
-                backgroundColor: Colors.transparent,
-                backgroundImage: NetworkImage(authProvider.user?.profileImage ?? ''),
+              child: ClipOval(
+                child: SizedBox(
+                  width: 60,
+                  height: 60,
+                  child: Image.network(
+                    authProvider.user?.profileImage ?? '',
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) {
+                      return Container(
+                        color: Colors.black.withOpacity(0.3),
+                        child: Icon(
+                          Icons.person,
+                          color: Colors.white54,
+                          size: 30,
+                        ),
+                      );
+                    },
+                  ),
+                ),
               ),
             ),
             SizedBox(width: 16),
@@ -640,9 +678,9 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildGlassStatCard(
-    String title, 
-    String value, 
-    IconData icon, 
+    String title,
+    String value,
+    IconData icon,
     Color color,
     LanguageProvider languageProvider,
   ) {
@@ -709,7 +747,8 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildQuickActionsGrid(BuildContext context, LanguageProvider languageProvider) {
+  Widget _buildQuickActionsGrid(
+      BuildContext context, LanguageProvider languageProvider) {
     return GridView.count(
       crossAxisCount: 2,
       shrinkWrap: true,
@@ -778,7 +817,7 @@ class DashboardScreen extends StatelessWidget {
           Icons.chat,
           Color(0xFF9575CD),
           () {
-            AppRouter.navigateTo('/chat'); 
+            AppRouter.navigateTo('/chat');
           },
           languageProvider,
         ),
@@ -796,9 +835,9 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildGlassActionCard(
-    String title, 
-    IconData icon, 
-    Color color, 
+    String title,
+    IconData icon,
+    Color color,
     VoidCallback onTap,
     LanguageProvider languageProvider,
   ) {
@@ -865,7 +904,7 @@ class DashboardScreen extends StatelessWidget {
   }
 
   Widget _buildRecentFuelOrdersSection(
-    OrderProvider orderProvider, 
+    OrderProvider orderProvider,
     LanguageProvider languageProvider,
     BuildContext context,
   ) {
@@ -929,7 +968,8 @@ class DashboardScreen extends StatelessWidget {
                         Navigator.pushNamed(context, '/fuel-orders');
                       },
                       child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                         child: Text(
                           languageProvider.translate('view_all'),
                           style: GoogleFonts.cairo(
@@ -951,7 +991,8 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildRecentFuelOrders(OrderProvider orderProvider, LanguageProvider languageProvider) {
+  Widget _buildRecentFuelOrders(
+      OrderProvider orderProvider, LanguageProvider languageProvider) {
     final recentFuelOrders = orderProvider.fuelOrders.take(3).toList();
 
     if (recentFuelOrders.isEmpty) {
@@ -972,7 +1013,8 @@ class DashboardScreen extends StatelessWidget {
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.white.withOpacity(0.1)),
                 ),
-                child: Icon(Icons.local_gas_station, size: 40, color: Colors.white54),
+                child: Icon(Icons.local_gas_station,
+                    size: 40, color: Colors.white54),
               ),
               SizedBox(height: 12),
               Text(
@@ -1014,9 +1056,12 @@ class DashboardScreen extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: _getStatusColor(order.status).withOpacity(0.1),
                         shape: BoxShape.circle,
-                        border: Border.all(color: _getStatusColor(order.status).withOpacity(0.3)),
+                        border: Border.all(
+                            color:
+                                _getStatusColor(order.status).withOpacity(0.3)),
                       ),
-                      child: Icon(Icons.local_gas_station, color: _getStatusColor(order.status), size: 20),
+                      child: Icon(Icons.local_gas_station,
+                          color: _getStatusColor(order.status), size: 20),
                     ),
                     SizedBox(width: 12),
                     Expanded(
@@ -1041,11 +1086,15 @@ class DashboardScreen extends StatelessWidget {
                           ),
                           SizedBox(height: 4),
                           Container(
-                            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
                             decoration: BoxDecoration(
-                              color: _getStatusColor(order.status).withOpacity(0.1),
+                              color: _getStatusColor(order.status)
+                                  .withOpacity(0.1),
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: _getStatusColor(order.status).withOpacity(0.3)),
+                              border: Border.all(
+                                  color: _getStatusColor(order.status)
+                                      .withOpacity(0.3)),
                             ),
                             child: Text(
                               _getStatusText(order.status, languageProvider),
@@ -1094,20 +1143,20 @@ class DashboardScreen extends StatelessWidget {
     }
   }
 
- String _getStatusText(String status, LanguageProvider languageProvider) {
-  switch (status) {
-    case 'pending':
-      return languageProvider.translate('pending');
-    case 'approved':
-      return languageProvider.translate('approved');
-    case 'in_progress':
-      return languageProvider.translate('in_progress');
-    case 'completed':
-      return languageProvider.translate('completed');
-    case 'cancelled':
-      return languageProvider.translate('cancelled');
-    default:
-      return status;
+  String _getStatusText(String status, LanguageProvider languageProvider) {
+    switch (status) {
+      case 'pending':
+        return languageProvider.translate('pending');
+      case 'approved':
+        return languageProvider.translate('approved');
+      case 'in_progress':
+        return languageProvider.translate('in_progress');
+      case 'completed':
+        return languageProvider.translate('completed');
+      case 'cancelled':
+        return languageProvider.translate('cancelled');
+      default:
+        return status;
+    }
   }
-}
 }

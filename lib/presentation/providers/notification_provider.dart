@@ -141,12 +141,12 @@
 
 //     try {
 //       await _notificationService.markAsRead(notificationId);
-      
+
 //       // تحديث القائمة المحلية
 //       final index = _notifications.indexWhere((n) => n.id == notificationId);
 //       if (index != -1) {
 //         final notification = _notifications[index];
-        
+
 //         // إنشاء نسخة جديدة من الإشعار مع تحديث readBy
 //         final updatedNotification = AppNotification(
 //           id: notification.id,
@@ -170,7 +170,7 @@
 //           isScheduled: notification.isScheduled,
 //           updatedAt: notification.updatedAt,
 //         );
-        
+
 //         _notifications[index] = updatedNotification;
 //         _updateUnreadCount();
 //         notifyListeners();
@@ -191,7 +191,7 @@
 
 //     try {
 //       await _notificationService.markAllAsRead();
-      
+
 //       // تحديث القائمة المحلية
 //       _notifications = _notifications.map((notification) {
 //         if (!notification.readBy.any((id) => id.toString() == _currentUserId)) {
@@ -220,7 +220,7 @@
 //         }
 //         return notification;
 //       }).toList();
-      
+
 //       _updateUnreadCount();
 //       notifyListeners();
 //     } catch (e) {
@@ -233,7 +233,7 @@
 //   Future<void> deleteNotification(String notificationId) async {
 //     try {
 //       await _notificationService.deleteNotification(notificationId);
-      
+
 //       // تحديث القائمة المحلية
 //       _notifications.removeWhere((n) => n.id == notificationId);
 //       if (_selectedNotification?.id == notificationId) {
@@ -259,7 +259,7 @@
 //       // التحقق من أن userId الحالي ليس في قائمة القراءة
 //       return !notification.readBy.any((id) => id.toString() == _currentUserId);
 //     }).toList();
-    
+
 //     _unreadCount = _unreadNotifications.length;
 //   }
 
@@ -338,7 +338,7 @@
 //   // البحث في الإشعارات
 //   List<AppNotification> searchNotifications(String query) {
 //     if (query.isEmpty) return _notifications;
-    
+
 //     final lowercaseQuery = query.toLowerCase();
 //     return _notifications.where((notification) {
 //       return notification.title.toLowerCase().contains(lowercaseQuery) ||
@@ -423,7 +423,6 @@
 //   }
 // }
 
-
 // presentation/providers/notification_provider.dart
 import 'dart:async';
 import 'dart:convert';
@@ -440,7 +439,7 @@ import 'package:flutter/services.dart';
 class NotificationProvider with ChangeNotifier, WidgetsBindingObserver {
   final NotificationService _notificationService = NotificationService();
   final StorageService _storageService = StorageService();
-  final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
+  // final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
   final AudioPlayer _audioPlayer = AudioPlayer();
 
   List<AppNotification> _notifications = [];
@@ -463,11 +462,21 @@ class NotificationProvider with ChangeNotifier, WidgetsBindingObserver {
   String? get currentUserId => _currentUserId;
   bool get isMuted => _isMuted;
 
+  // NotificationProvider() {
+  //   _initializeUserData();
+  //   _setupFCMListener();
+  //   _loadNotificationSettings();
+  //   WidgetsBinding.instance.addObserver(this);
+  // }
+
   NotificationProvider() {
     _initializeUserData();
-    _setupFCMListener();
     _loadNotificationSettings();
-    WidgetsBinding.instance.addObserver(this);
+
+    if (!kIsWeb) {
+      _setupFCMListener(); // 🔥 Mobile فقط
+      WidgetsBinding.instance.addObserver(this);
+    }
   }
 
   @override
@@ -504,9 +513,6 @@ class NotificationProvider with ChangeNotifier, WidgetsBindingObserver {
     await _loadCurrentUser();
   }
 
-
-  
-
   // جلب ID المستخدم من التخزين المحلي
   Future<void> _loadCurrentUserId() async {
     try {
@@ -516,7 +522,8 @@ class NotificationProvider with ChangeNotifier, WidgetsBindingObserver {
         final userJson = await _storageService.getString('current_user');
         if (userJson != null) {
           final userData = json.decode(userJson);
-          _currentUserId = userData['_id']?.toString() ?? userData['id']?.toString();
+          _currentUserId =
+              userData['_id']?.toString() ?? userData['id']?.toString();
         }
       }
     } catch (e) {
@@ -544,33 +551,55 @@ class NotificationProvider with ChangeNotifier, WidgetsBindingObserver {
   }
 
   // إعداد استماع لإشعارات FCM
+  // void _setupFCMListener() {
+  //   try {
+  //     print('🔔 إعداد استماع لإشعارات FCM...');
+
+  //     // الاستماع للإشعارات في الواجهة الأمامية
+  //     _fcmSubscription =
+  //         FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+  //       print('📨 تم استقبال إشعار جديد في الواجهة الأمامية');
+  //       _handleIncomingNotification(message);
+  //     });
+
+  //     // الاستماع للإشعارات عند فتح التطبيق
+  //     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+  //       print('📱 تم فتح التطبيق عبر إشعار');
+  //       _handleNotificationTap(message);
+  //     });
+
+  //     // الحصول على الإشعار الأول عند بدء التشغيل
+  //     FirebaseMessaging.instance
+  //         .getInitialMessage()
+  //         .then((RemoteMessage? message) {
+  //       if (message != null) {
+  //         print('🚀 إشعار عند بدء التشغيل');
+  //         _handleNotificationTap(message);
+  //       }
+  //     });
+
+  //     print('✅ تم إعداد استماع FCM بنجاح');
+  //   } catch (e) {
+  //     print('❌ خطأ في إعداد استماع FCM: $e');
+  //   }
+  // }
+
   void _setupFCMListener() {
+    if (kIsWeb) return; // 🔥 حماية صريحة
+
     try {
-      print('🔔 إعداد استماع لإشعارات FCM...');
-      
-      // الاستماع للإشعارات في الواجهة الأمامية
-      _fcmSubscription = FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-        print('📨 تم استقبال إشعار جديد في الواجهة الأمامية');
-        _handleIncomingNotification(message);
-      });
+      _fcmSubscription =
+          FirebaseMessaging.onMessage.listen(_handleIncomingNotification);
 
-      // الاستماع للإشعارات عند فتح التطبيق
-      FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-        print('📱 تم فتح التطبيق عبر إشعار');
-        _handleNotificationTap(message);
-      });
+      FirebaseMessaging.onMessageOpenedApp.listen(_handleNotificationTap);
 
-      // الحصول على الإشعار الأول عند بدء التشغيل
-      FirebaseMessaging.instance.getInitialMessage().then((RemoteMessage? message) {
+      FirebaseMessaging.instance.getInitialMessage().then((message) {
         if (message != null) {
-          print('🚀 إشعار عند بدء التشغيل');
           _handleNotificationTap(message);
         }
       });
-
-      print('✅ تم إعداد استماع FCM بنجاح');
     } catch (e) {
-      print('❌ خطأ في إعداد استماع FCM: $e');
+      debugPrint('FCM init error: $e');
     }
   }
 
@@ -579,8 +608,9 @@ class NotificationProvider with ChangeNotifier, WidgetsBindingObserver {
     try {
       print('🎯 معالجة الإشعار الوارد...');
       print('📄 بيانات الإشعار: ${message.data}');
-      print('📄 إشعار: ${message.notification?.title} - ${message.notification?.body}');
-      
+      print(
+          '📄 إشعار: ${message.notification?.title} - ${message.notification?.body}');
+
       // تشغيل صوت الإشعار (إذا لم يكن مكتوماً)
       if (!_isMuted) {
         await _playNotificationSound();
@@ -588,14 +618,14 @@ class NotificationProvider with ChangeNotifier, WidgetsBindingObserver {
 
       // تحويل بيانات الإشعار إلى AppNotification
       final notification = _convertRemoteMessageToAppNotification(message);
-      
+
       if (notification != null) {
         // إضافة الإشعار الجديد إلى القائمة
         addNotification(notification);
-        
+
         // عرض تنبيه محلي
         _showLocalNotification(notification);
-        
+
         print('✅ تمت معالجة الإشعار الجديد: ${notification.title}');
       }
     } catch (e) {
@@ -604,13 +634,15 @@ class NotificationProvider with ChangeNotifier, WidgetsBindingObserver {
   }
 
   // تحويل RemoteMessage إلى AppNotification
-  AppNotification? _convertRemoteMessageToAppNotification(RemoteMessage message) {
+  AppNotification? _convertRemoteMessageToAppNotification(
+      RemoteMessage message) {
     try {
       final data = message.data;
       final notificationData = message.notification;
-      
+
       return AppNotification(
-        id: data['notificationId'] ?? 'fcm_${DateTime.now().millisecondsSinceEpoch}',
+        id: data['notificationId'] ??
+            'fcm_${DateTime.now().millisecondsSinceEpoch}',
         title: notificationData?.title ?? data['title'] ?? 'إشعار جديد',
         body: notificationData?.body ?? data['body'] ?? '',
         userId: data['userId'] ?? _currentUserId,
@@ -624,7 +656,8 @@ class NotificationProvider with ChangeNotifier, WidgetsBindingObserver {
           customerId: data['customerId'],
           chatId: data['chatId'],
           callId: data['callId'],
-          amount: data['amount'] != null ? double.tryParse(data['amount']!) : null,
+          amount:
+              data['amount'] != null ? double.tryParse(data['amount']!) : null,
           status: data['status'],
           code: data['code'],
         ),
@@ -651,34 +684,39 @@ class NotificationProvider with ChangeNotifier, WidgetsBindingObserver {
     }
   }
 
-Future<void> _playNotificationSound() async {
-  try {
-    print('🔊 تشغيل صوت الإشعار...');
-    
-    // محاولة استخدام ملف صوت مخصص
+  Future<void> _playNotificationSound() async {
+
+          if (kIsWeb) return;
+
     try {
-      await _audioPlayer.play(AssetSource('sounds/notification.mp3'));
-      print('✅ تم تشغيل الصوت المخصص');
+      print('🔊 تشغيل صوت الإشعار...');
+
+
+
+      // محاولة استخدام ملف صوت مخصص
+      try {
+        await _audioPlayer.play(AssetSource('sounds/notification.mp3'));
+        print('✅ تم تشغيل الصوت المخصص');
+      } catch (e) {
+        print('⚠️ فشل تشغيل الصوت المخصص: $e');
+
+        // استخدام صوت النظام الافتراضي
+        SystemSound.play(SystemSoundType.click);
+        print('✅ تم تشغيل صوت النظام');
+      }
     } catch (e) {
-      print('⚠️ فشل تشغيل الصوت المخصص: $e');
-      
-      // استخدام صوت النظام الافتراضي
-      SystemSound.play(SystemSoundType.click);
-      print('✅ تم تشغيل صوت النظام');
+      print('❌ خطأ في تشغيل الصوت: $e');
     }
-  } catch (e) {
-    print('❌ خطأ في تشغيل الصوت: $e');
   }
-}
 
   // عرض تنبيه محلي
   void _showLocalNotification(AppNotification notification) {
     // يمكنك استخدام flutter_local_notifications لعرض الإشعارات المحلية
     // أو استخدام SnackBar للتبليغ في الواجهة
-    
+
     print('📢 عرض تنبيه: ${notification.title}');
     print('📢 نص التنبيه: ${notification.body}');
-    
+
     // هنا يمكنك دمج مع flutter_local_notifications
     // أو إرسال event إلى الشاشة الحالية لعرض SnackBar
   }
@@ -750,12 +788,12 @@ Future<void> _playNotificationSound() async {
 
     try {
       await _notificationService.markAsRead(notificationId);
-      
+
       // تحديث القائمة المحلية
       final index = _notifications.indexWhere((n) => n.id == notificationId);
       if (index != -1) {
         final notification = _notifications[index];
-        
+
         // إنشاء نسخة جديدة من الإشعار مع تحديث readBy
         final updatedNotification = AppNotification(
           id: notification.id,
@@ -779,7 +817,7 @@ Future<void> _playNotificationSound() async {
           isScheduled: notification.isScheduled,
           updatedAt: notification.updatedAt,
         );
-        
+
         _notifications[index] = updatedNotification;
         _updateUnreadCount();
         notifyListeners();
@@ -801,7 +839,7 @@ Future<void> _playNotificationSound() async {
 
     try {
       await _notificationService.markAllAsRead();
-      
+
       // تحديث القائمة المحلية
       _notifications = _notifications.map((notification) {
         if (!notification.readBy.any((id) => id.toString() == _currentUserId)) {
@@ -830,7 +868,7 @@ Future<void> _playNotificationSound() async {
         }
         return notification;
       }).toList();
-      
+
       _updateUnreadCount();
       notifyListeners();
       print('✅ تم تحديد جميع الإشعارات كمقروءة');
@@ -844,7 +882,7 @@ Future<void> _playNotificationSound() async {
   Future<void> deleteNotification(String notificationId) async {
     try {
       await _notificationService.deleteNotification(notificationId);
-      
+
       // تحديث القائمة المحلية
       _notifications.removeWhere((n) => n.id == notificationId);
       if (_selectedNotification?.id == notificationId) {
@@ -870,7 +908,7 @@ Future<void> _playNotificationSound() async {
     _unreadNotifications = _notifications.where((notification) {
       return !notification.readBy.any((id) => id.toString() == _currentUserId);
     }).toList();
-    
+
     _unreadCount = _unreadNotifications.length;
     print('📊 تحديث العداد: $_unreadCount غير مقروء');
   }
@@ -903,7 +941,8 @@ Future<void> _playNotificationSound() async {
   }
 
   // تحديث إشعار محدد
-  void updateNotification(String notificationId, AppNotification updatedNotification) {
+  void updateNotification(
+      String notificationId, AppNotification updatedNotification) {
     final index = _notifications.indexWhere((n) => n.id == notificationId);
     if (index != -1) {
       _notifications[index] = updatedNotification;
@@ -932,9 +971,9 @@ Future<void> _playNotificationSound() async {
       final data = message.data;
       final screen = data['screen'];
       final params = data['params'];
-      
+
       print('👆 نقر على إشعار: $screen');
-      
+
       if (screen != null && screen.isNotEmpty) {
         // هنا يمكنك إضافة منطق التنقل بناءً على screen
         // مثال: Navigator.pushNamed(context, screen, arguments: params);
@@ -981,7 +1020,7 @@ Future<void> _playNotificationSound() async {
       if (!_isMuted) {
         await _playNotificationSound();
       }
-      
+
       // إنشاء إشعار تجريبي
       final testNotification = AppNotification(
         id: 'test_${DateTime.now().millisecondsSinceEpoch}',
@@ -1002,7 +1041,7 @@ Future<void> _playNotificationSound() async {
         isScheduled: false,
         updatedAt: DateTime.now(),
       );
-      
+
       addNotification(testNotification);
       print('✅ تم إرسال إشعار تجريبي');
     } catch (e) {
@@ -1013,7 +1052,7 @@ Future<void> _playNotificationSound() async {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    
+
     switch (state) {
       case AppLifecycleState.resumed:
         print('📱 التطبيق في الواجهة الأمامية');
@@ -1029,9 +1068,11 @@ Future<void> _playNotificationSound() async {
       case AppLifecycleState.detached:
         print('❌ التطبيق مغلق');
         break;
+      // case AppLifecycleState.hidden:
+      //   // TODO: Handle this case.
+      //   throw UnimplementedError();
       case AppLifecycleState.hidden:
-        // TODO: Handle this case.
-        throw UnimplementedError();
+        break; // ✅ Web safe
     }
   }
 }
